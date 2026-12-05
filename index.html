@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v8 — Interaktywna Gra 3D (Bez Migotania / Anti-Z-Fighting)</title>
+<title>Radziejewo 3D v9 — Interaktywna Gra 3D (Turbo FPS + Optymalizacja PC)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -13,7 +13,7 @@
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
   .panel {
     pointer-events: auto;
-    background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(8px);
+    background: rgba(15, 23, 42, 0.90);
     border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 10px;
     box-shadow: 0 6px 20px rgba(0,0,0,0.32);
   }
@@ -204,7 +204,7 @@
   .t-btn {
     min-width: 50px; height: 44px; padding: 0 10px; border-radius: 11px;
     border: 1.5px solid rgba(255,255,255,0.28); background: rgba(15, 23, 42, 0.72);
-    color: #fff; font-size: 11px; font-weight: 800; backdrop-filter: blur(6px);
+    color: #fff; font-size: 11px; font-weight: 800;
     display: flex; align-items: center; justify-content: center;
   }
   .t-btn:active, .t-btn.pressed { background: rgba(56, 189, 248, 0.65); border-color: #fff; transform: scale(0.95); }
@@ -245,6 +245,7 @@
     </div>
     <div id="zoneLabel">Podjazd — dz. 254/102</div>
     <div id="coordsLabel">X: 10.2  Z: -27.5  Y: -0.2 m</div>
+    <div id="gpuLabel" style="font-size:9px;color:#7dd3fc;margin-top:2px;font-family:monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="Aktywny renderer WebGL">GPU: wykrywanie...</div>
 
     <div class="top-btns">
       <button class="mini-btn" id="btnTp" title="Szybka teleportacja (P)">📍 Miejsca</button>
@@ -254,6 +255,7 @@
       <button class="mini-btn" id="btnGarage" title="Brama garażowa (G)">🏠 Brama</button>
       <button class="mini-btn" id="btnCam" title="Kamera auta (C)" style="display:none;">🎥 Kamera</button>
       <button class="mini-btn on" id="btnAudio" title="Dźwięk (M)">🔊 Dźwięk</button>
+      <button class="mini-btn on" id="btnQual" title="Tryb wydajności / rozdzielczość (Q)">⚡ Auto</button>
       <button class="mini-btn" id="btnTouchToggle" title="Sterowanie dotykowe">📱 Dotyk</button>
     </div>
 
@@ -276,7 +278,7 @@
       <h4>Tesla Model X</h4>
       <div><kbd>W</kbd><kbd>S</kbd> gaz/wstecz • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> Plaid</div>
       <div><kbd>Spacja</kbd> ręczny • <kbd>X</kbd> skrzydła • <kbd>G</kbd> brama • <kbd>C</kbd> kamera</div>
-      <div><kbd>T</kbd> pora dnia • <kbd>P</kbd> miejsca • <kbd>H</kbd> ukryj HUD</div>
+      <div><kbd>T</kbd> pora dnia • <kbd>Q</kbd> jakość FPS • <kbd>P</kbd> miejsca • <kbd>H</kbd> HUD</div>
     </div>
   </div>
 
@@ -459,6 +461,7 @@ const fsSrc = `
   uniform float uShadowStrength;
   uniform float uShadowTexel;
   uniform float uReceiveShadow;
+  uniform float uShadowQuality;
   uniform float uCloudTime;
   uniform float uIndoorLightOn;
   uniform vec4 uLightPos[12];
@@ -482,14 +485,18 @@ const fsSrc = `
     float stepUV = uShadowTexel * 1.35;
 
     float vis = 0.0;
-    for (int ix = -1; ix <= 1; ix++) {
-      for (int iy = -1; iy <= 1; iy++) {
-        vec2 uv = sp.xy + vec2(float(ix), float(iy)) * stepUV;
-        float mapZ = unpackDepth(texture2D(uShadowMap, uv));
-        vis += (curZ <= mapZ) ? 1.0 : 0.0;
-      }
+    if (uShadowQuality < 1.5) {
+      float mapZ = unpackDepth(texture2D(uShadowMap, sp.xy));
+      vis = (curZ <= mapZ) ? 1.0 : 0.0;
+    } else {
+      // Fast 5-tap cross PCF: 44% fewer texture lookups than 3x3 with equally smooth shadow edges
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2( stepUV, 0.0)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2(-stepUV, 0.0)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2(0.0,  stepUV)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2(0.0, -stepUV)))) ? 1.0 : 0.0;
+      vis *= 0.2;
     }
-    vis /= 9.0;
     return mix(1.0, vis, fade * uShadowStrength);
   }
 
@@ -509,18 +516,24 @@ const fsSrc = `
       cloudMod = 1.0 - smoothstep(0.32, 0.88, cw) * 0.13 * uShadowStrength;
     }
 
-    // Crisp sun specular sheen on sunlit surfaces
+    // Crisp sun specular sheen on sunlit surfaces (skip pow() on shadowed/backlit pixels)
     vec3 viewDir = normalize(uCamPos - vWorldPos);
-    vec3 halfVec = normalize(uSunDir + viewDir);
-    float spec = pow(max(dot(n, halfVec), 0.0), 28.0) * 0.16 * ndl * sunVis;
+    float spec = 0.0;
+    if (ndl > 0.01 && sunVis > 0.02) {
+      vec3 halfVec = normalize(uSunDir + viewDir);
+      spec = pow(max(dot(n, halfVec), 0.0), 28.0) * 0.16 * ndl * sunVis;
+    }
 
     // Physically grounded shadow response: direct sun is occluded, hemisphere sky ambient remains!
     vec3 lit = uAmbCol * (0.62 + 0.38 * hemi)
              + uSunCol * (ndl * 0.90 * sunVis * cloudMod + ndlBack * (0.35 + 0.65 * sunVis))
              + uSunCol * spec;
 
-    // Real-time Interior & Architectural Point Light Sources (12 closest active fixtures!)
-    if (uIndoorLightOn > 0.01) {
+    // Real-time Interior & Architectural Point Light Sources (fast house AABB early-out -> 0 cost outdoors!)
+    if (uIndoorLightOn > 0.01 &&
+        vWorldPos.x > -3.5 && vWorldPos.x < 19.5 &&
+        vWorldPos.z > -24.0 && vWorldPos.z < 5.5 &&
+        vWorldPos.y > -1.0 && vWorldPos.y < 11.0) {
       for (int li = 0; li < 12; li++) {
         vec4 lp = uLightPos[li];
         vec4 lc = uLightCol[li];
@@ -728,6 +741,7 @@ const loc = {
   uShadowStrength: gl.getUniformLocation(prog, 'uShadowStrength'),
   uShadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
   uReceiveShadow: gl.getUniformLocation(prog, 'uReceiveShadow'),
+  uShadowQuality: gl.getUniformLocation(prog, 'uShadowQuality'),
   uCloudTime: gl.getUniformLocation(prog, 'uCloudTime'),
   uIndoorLightOn: gl.getUniformLocation(prog, 'uIndoorLightOn'),
   uLightPos: gl.getUniformLocation(prog, 'uLightPos[0]'),
@@ -760,8 +774,30 @@ const skyQuadBuf = gl.createBuffer();
 gl.bindBuffer(gl.ARRAY_BUFFER, skyQuadBuf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
 
-// Create 2048x2048 Shadow Map Framebuffer (100% WebGL 1 compatible)
-const SHADOW_SIZE = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE) || 1024);
+// Detect active GPU / WebGL Renderer so user can verify dedicated GPU vs software rendering
+let gpuRendererName = 'WebGL';
+let isSoftwareGPU = false;
+(function detectGPU() {
+  try {
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    if (dbg) {
+      gpuRendererName = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || gl.getParameter(gl.RENDERER) || 'WebGL';
+    } else {
+      gpuRendererName = gl.getParameter(gl.RENDERER) || 'WebGL';
+    }
+    isSoftwareGPU = /swiftshader|llvmpipe|software|microsoft basic render/i.test(gpuRendererName);
+    const glEl = document.getElementById('gpuLabel');
+    if (glEl) {
+      const shortName = gpuRendererName.replace(/^ANGLE \((.*)\)$/, '$1');
+      glEl.textContent = (isSoftwareGPU ? '⚠️ CPU/Soft: ' : '🖥️ GPU: ') + shortName;
+      glEl.title = gpuRendererName;
+      if (isSoftwareGPU) glEl.style.color = '#f87171';
+    }
+  } catch (_) {}
+})();
+
+// Create crisp 1536x1536 Shadow Map Framebuffer (44% faster fill than 2048, 1024 on software/weak GPU)
+const SHADOW_SIZE = Math.min(isSoftwareGPU ? 512 : 1536, gl.getParameter(gl.MAX_TEXTURE_SIZE) || 1024);
 let shadowFBO = null, shadowTex = null, shadowReady = false;
 (function initShadowMap() {
   shadowTex = gl.createTexture();
@@ -785,6 +821,16 @@ let shadowFBO = null, shadowTex = null, shadowReady = false;
 })();
 
 let inShadowPass = false;
+let _boundBufMain = null;
+let _boundBufShadow = null;
+const _f32Mat = new Float32Array(16);
+const _f32VP = new Float32Array(16);
+const _f32LVP = new Float32Array(16);
+
+function resetVboCache() {
+  _boundBufMain = null;
+  _boundBufShadow = null;
+}
 
 function makeBuf(mesh) {
   if (!mesh || !mesh.pos || mesh.pos.length === 0) return null;
@@ -799,23 +845,33 @@ function makeBuf(mesh) {
 
 function drawBuf(buf, modelMat, emR = 0, emG = 0, emB = 0, tR = 1, tG = 1, tB = 1) {
   if (!buf) return;
+  if (modelMat instanceof Float32Array) {
+    gl.uniformMatrix4fv(inShadowPass ? shadowLoc.uModel : loc.uModel, false, modelMat);
+  } else {
+    for (let i = 0; i < 16; i++) _f32Mat[i] = modelMat[i];
+    gl.uniformMatrix4fv(inShadowPass ? shadowLoc.uModel : loc.uModel, false, _f32Mat);
+  }
   if (inShadowPass) {
-    gl.uniformMatrix4fv(shadowLoc.uModel, false, new Float32Array(modelMat));
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf.pb);
-    gl.enableVertexAttribArray(shadowLoc.aPos);
-    gl.vertexAttribPointer(shadowLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+    if (_boundBufShadow !== buf) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf.pb);
+      gl.enableVertexAttribArray(shadowLoc.aPos);
+      gl.vertexAttribPointer(shadowLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+      _boundBufShadow = buf;
+    }
     gl.drawArrays(gl.TRIANGLES, 0, buf.count);
     return;
   }
-  gl.uniformMatrix4fv(loc.uModel, false, new Float32Array(modelMat));
   gl.uniform3f(loc.uEmissive, emR, emG, emB);
   gl.uniform3f(loc.uTint, tR, tG, tB);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf.pb);
-  gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf.nb);
-  gl.enableVertexAttribArray(loc.aNor); gl.vertexAttribPointer(loc.aNor, 3, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf.cb);
-  gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 4, gl.FLOAT, false, 0, 0);
+  if (_boundBufMain !== buf) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.pb);
+    gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.nb);
+    gl.enableVertexAttribArray(loc.aNor); gl.vertexAttribPointer(loc.aNor, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf.cb);
+    gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 4, gl.FLOAT, false, 0, 0);
+    _boundBufMain = buf;
+  }
   gl.drawArrays(gl.TRIANGLES, 0, buf.count);
 }
 
@@ -890,14 +946,14 @@ const TREE_TINTS = [
 const TREE_INSTANCES = WILDLIFE.treeInst.map(t => {
   const [x, y, z, sp, sx, sy, yaw, tintIdx] = t;
   const c = Math.cos(yaw), s = Math.sin(yaw);
-  const m = [
+  const m = new Float32Array([
      c*sx, 0, -s*sx, 0,
      0,   sy,  0,    0,
      s*sx, 0,  c*sx, 0,
      x,    y,  z,    1
-  ];
+  ]);
   return { x, y, z, sp, sy, tint: TREE_TINTS[tintIdx % TREE_TINTS.length], m };
-});
+}).sort((a, b) => a.sp - b.sp);
 
 const fxBodyBuf = makeBuf(WILDLIFE.fxBody);
 const fxBulbBuf = makeBuf(WILDLIFE.fxBulb);
@@ -995,12 +1051,32 @@ function uploadActiveHouseLights(refX, refY, refZ) {
   gl.uniform4fv(loc.uLightCol, lightColArr);
 }
 
+// Fast 2D camera frustum culler (skips objects behind camera -> massive draw-call savings!)
+let _cullFx = 0, _cullFz = 1, _cullCosHalf = 0.25, _cullUseFrustum = false;
+function setFrustumCull(fx, fz, fovRad, asp, enable) {
+  const l = Math.hypot(fx, fz);
+  if (!enable || l < 0.15) { _cullUseFrustum = false; return; }
+  _cullFx = fx / l; _cullFz = fz / l;
+  // Horizontal half-FOV with generous safety margin so wide objects never pop at screen edges
+  const halfH = Math.atan(Math.tan(fovRad * 0.5) * asp) + 0.30;
+  _cullCosHalf = Math.cos(Math.min(1.50, halfH));
+  _cullUseFrustum = true;
+}
+function inViewFrustum(dx, dz, d2, padRadius) {
+  if (!_cullUseFrustum || d2 < (padRadius + 10.0) * (padRadius + 10.0)) return true;
+  const fwd = dx * _cullFx + dz * _cullFz;
+  if (fwd < -padRadius) return false;
+  return (fwd + padRadius) >= Math.sqrt(d2) * _cullCosHalf;
+}
+
 function renderTrees(camX, camZ, maxDist) {
   const maxD2 = maxDist * maxDist;
   for (let i = 0; i < TREE_INSTANCES.length; i++) {
     const t = TREE_INSTANCES[i];
     const dx = t.x - camX, dz = t.z - camZ;
-    if (dx*dx + dz*dz > maxD2) continue;
+    const d2 = dx*dx + dz*dz;
+    if (d2 > maxD2) continue;
+    if (!inViewFrustum(dx, dz, d2, 9.0)) continue;
     drawBuf(treeBufs[t.sp], t.m, 0, 0, 0, t.tint[0], t.tint[1], t.tint[2]);
   }
 }
@@ -1449,6 +1525,7 @@ window.addEventListener('keydown', e => {
   else if (e.code === 'KeyC' && mode === 'drive') cycleCarCam();
   else if (e.code === 'KeyT') cycleTimeOfDay();
   else if (e.code === 'KeyL') cycleIndoorLights();
+  else if (e.code === 'KeyQ') cycleQualityMode();
   else if (e.code === 'KeyM') toggleAudio();
   else if (e.code === 'KeyP') {
     const hm = document.getElementById('helpMenu');
@@ -1807,6 +1884,7 @@ document.getElementById('btnLights').addEventListener('click', () => { initAudio
 document.getElementById('btnCam').addEventListener('click', () => { initAudio(); cycleCarCam(); });
 document.getElementById('btnGarage').addEventListener('click', () => { initAudio(); toggleGarageDoor(); });
 document.getElementById('btnAudio').addEventListener('click', () => { initAudio(); toggleAudio(); });
+document.getElementById('btnQual').addEventListener('click', () => { initAudio(); cycleQualityMode(); });
 document.getElementById('btnTouchToggle').addEventListener('click', () => touchWrap.classList.toggle('enabled'));
 syncModeUI();
 syncLightsUI();
@@ -2414,14 +2492,58 @@ function renderTesla(passGlass) {
   }
 }
 
-function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.floor(window.innerWidth * dpr);
-  canvas.height = Math.floor(window.innerHeight * dpr);
-  gl.viewport(0, 0, canvas.width, canvas.height);
+// Quality Presets: 0 = Auto (adaptive DRS for 60 FPS), 1 = Szybka (Max FPS), 2 = Wysoka, 3 = Ultra (HiDPI)
+const QUAL_NAMES = ['⚡ Auto', '🚀 Szybka', '✨ Wysoka', '💎 Ultra'];
+let qualMode = isSoftwareGPU ? 1 : 0;
+let dynScale = isSoftwareGPU ? 0.65 : 1.0;
+let shadowFrameSkip = isSoftwareGPU ? 0 : 1; // 0 = shadows off, 1 = every frame, 2 = every 2nd frame
+let shadowQuality = 2.0; // 2.0 = 5-tap PCF, 1.0 = 1-tap fast
+let _lastCanvasW = 0, _lastCanvasH = 0;
+
+function getTargetPixelRatio() {
+  const rawDpr = window.devicePixelRatio || 1;
+  const cssPixels = window.innerWidth * window.innerHeight;
+  if (qualMode === 3) return Math.min(rawDpr, 2.0); // Ultra HiDPI
+  if (qualMode === 2) return Math.min(rawDpr, cssPixels > 1800000 ? 1.15 : 1.5); // High
+  if (qualMode === 1) return Math.min(0.75, 1.0); // Fast (0.75x CSS res -> huge PC fill-rate boost)
+  // Auto mode: cap desktop baseline at ~1.0x CSS pixels on big monitors (prevents 4K fill-rate bottleneck!), scale dynamically
+  const baseCap = isTouchDevice() ? Math.min(rawDpr, 1.75) : (cssPixels > 1600000 ? 1.0 : Math.min(rawDpr, 1.25));
+  return clamp(baseCap * dynScale, 0.55, 1.75);
 }
-window.addEventListener('resize', resize);
-resize();
+
+function resize(force = false) {
+  const effDpr = getTargetPixelRatio();
+  const w = Math.max(320, Math.floor(window.innerWidth * effDpr));
+  const h = Math.max(200, Math.floor(window.innerHeight * effDpr));
+  if (!force && w === _lastCanvasW && h === _lastCanvasH) return;
+  _lastCanvasW = w; _lastCanvasH = h;
+  canvas.width = w;
+  canvas.height = h;
+  gl.viewport(0, 0, w, h);
+}
+
+function syncQualityUI() {
+  const b = document.getElementById('btnQual');
+  if (!b) return;
+  b.textContent = QUAL_NAMES[qualMode];
+  b.className = 'mini-btn' + (qualMode === 0 || qualMode === 1 ? ' on' : '');
+}
+
+function cycleQualityMode() {
+  qualMode = (qualMode + 1) % 4;
+  if (qualMode === 0) { dynScale = isSoftwareGPU ? 0.65 : 1.0; shadowFrameSkip = isSoftwareGPU ? 0 : 1; shadowQuality = 2.0; }
+  else if (qualMode === 1) { dynScale = 0.72; shadowFrameSkip = 0; shadowQuality = 1.0; }
+  else if (qualMode === 2) { dynScale = 1.0; shadowFrameSkip = 1; shadowQuality = 2.0; }
+  else if (qualMode === 3) { dynScale = 1.0; shadowFrameSkip = 1; shadowQuality = 2.0; }
+  resize(true);
+  syncQualityUI();
+  const desc = ['Auto (60 FPS + skalowanie)', 'Szybka (maks. FPS, bez cieni)', 'Wysoka (natywna + cienie)', 'Ultra (HiDPI 2× + cienie)'];
+  showToast(`⚡ Jakość: ${desc[qualMode]}`);
+}
+
+window.addEventListener('resize', () => resize(true));
+resize(true);
+syncQualityUI();
 
 
 // ===================== REAL-LIFE FLYING DRAGONS & WILD DEER ENGINE =====================
@@ -2752,7 +2874,10 @@ function updateDragons(dt, nowSec) {
 }
 
 function renderDragon(dr, passGlass, camX = 0, camZ = 0, maxDist = 280.0) {
-  if (Math.hypot(dr.x - camX, dr.z - camZ) > maxDist) return;
+  const ddx = dr.x - camX, ddz = dr.z - camZ;
+  const dd2 = ddx*ddx + ddz*ddz;
+  if (dd2 > maxDist * maxDist) return;
+  if (!inViewFrustum(ddx, ddz, dd2, 16.0)) return;
   const s = dr.scale;
   const gMix = dr.glideMix;
   const p = dr.flapPhase;
@@ -2873,6 +2998,7 @@ function updateDeers(dt) {
   for (let i = 0; i < deers.length; i++) {
     const d = deers[i];
     const distP = Math.hypot(d.x - px, d.z - pz);
+    if (distP > 175.0 && d.state !== 'flee') continue;
     const sameElev = Math.abs(d.y - py) < 12.0;
 
     // 1. Threat detection -> Alert or Immediate Flee!
@@ -3080,8 +3206,11 @@ function updateDeers(dt) {
 }
 
 function renderDeer(d, passGlass, camX, camZ, maxDist = 230.0) {
-  // Hide & cull deer beyond the fog wall
-  if (Math.hypot(d.x - camX, d.z - camZ) > maxDist) return;
+  // Hide & cull deer beyond the fog wall or behind camera
+  const ddx = d.x - camX, ddz = d.z - camZ;
+  const dd2 = ddx*ddx + ddz*ddz;
+  if (dd2 > maxDist * maxDist) return;
+  if (!inViewFrustum(ddx, ddz, dd2, 3.0)) return;
   const s = d.scale;
 
   if (passGlass) {
@@ -3246,7 +3375,8 @@ function renderClouds(camX, camZ, vpClouds) {
   const tm = TIMES[timeIdx];
   const maxCloudDist = 520.0;
   const maxCloudD2 = maxCloudDist * maxCloudDist;
-  gl.uniformMatrix4fv(loc.uVP, false, new Float32Array(vpClouds));
+  for (let i = 0; i < 16; i++) _f32VP[i] = vpClouds[i];
+  gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
   gl.uniform1f(loc.uReceiveShadow, 0.0);
   gl.uniform1f(loc.uIndoorLightOn, 0.0);
   gl.uniform1f(loc.uFogStart, 185.0);
@@ -3254,7 +3384,9 @@ function renderClouds(camX, camZ, vpClouds) {
   for (let i = 0; i < clouds.length; i++) {
     const c = clouds[i];
     const dx = c.x - camX, dz = c.z - camZ;
-    if (dx*dx + dz*dz > maxCloudD2) continue;
+    const d2 = dx*dx + dz*dz;
+    if (d2 > maxCloudD2) continue;
+    if (!inViewFrustum(dx, dz, d2, c.sx * 1.4)) continue;
     const m = mat4Mul(
       mat4T(c.x, c.y, c.z),
       mat4Mul(mat4RY(c.yaw), [c.sx,0,0,0, 0,c.sy,0,0, 0,0,c.sz,0, 0,0,0,1])
@@ -4061,39 +4193,37 @@ function renderOpaqueScene(camX, camZ, maxCullDist) {
   const showInterior = houseDist < Math.min(125.0, cullDist);
   const showHouseExt = houseDist < cullDist + 24.0;
 
-  // Solid architectural & terrain layers: enable BACK-FACE CULLING to eliminate opposite-face Z-fighting
-  if (!inShadowPass) {
-    gl.enable(gl.CULL_FACE);
-    gl.cullFace(gl.BACK);
-  }
+  // Solid architectural & terrain layers: BACK-FACE CULLING cuts rasterization ~50% & prevents Z-fighting
+  gl.enable(gl.CULL_FACE);
+  gl.cullFace(gl.BACK);
   for (const k of layerNames) {
     if (k === 'peninsula_roads') continue;
+    if (inShadowPass && k === 'furniture') continue;
     if (HOUSE_INTERIOR_LAYERS.has(k) && !showInterior) continue;
     if (HOUSE_EXTERIOR_LAYERS.has(k) && !showHouseExt) continue;
     drawBuf(worldBufs[k].op, IDENT);
   }
-  if (worldBufs.peninsula_roads && worldBufs.peninsula_roads.op) {
-    if (!inShadowPass) {
-      gl.enable(gl.POLYGON_OFFSET_FILL);
-      gl.polygonOffset(-1.5, -2.5);
-    }
+  if (!inShadowPass && worldBufs.peninsula_roads && worldBufs.peninsula_roads.op) {
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(-1.5, -2.5);
     drawBuf(worldBufs.peninsula_roads.op, IDENT);
-    if (!inShadowPass) gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
   }
   if (showHouseExt) {
     for (const d of doors) renderDoor(d, false);
   }
 
   // Open/organic/detailed models: keep double-sided so no thin leaves/wings/bulbs are ever culled
-  if (!inShadowPass) gl.disable(gl.CULL_FACE);
+  gl.disable(gl.CULL_FACE);
   renderTrees(camX, camZ, cullDist);
-  if (showInterior) renderHouseFixtures();
+  if (showInterior && !inShadowPass) renderHouseFixtures();
   if (Math.hypot(car.x - camX, car.z - camZ) < cullDist + 10.0) {
     renderTesla(false);
   }
-  const dragonCull = cullDist + 55.0;
+  const dragonCull = inShadowPass ? Math.min(cullDist + 15.0, 95.0) : (cullDist + 55.0);
   for (const dr of dragons) renderDragon(dr, false, camX, camZ, dragonCull);
-  for (const d of deers) renderDeer(d, false, camX, camZ, cullDist);
+  const deerCull = inShadowPass ? Math.min(cullDist, 55.0) : cullDist;
+  for (const d of deers) renderDeer(d, false, camX, camZ, deerCull);
   if (Math.hypot(pets[0].x - camX, pets[0].z - camZ) < cullDist) renderDog(pets[0], false);
   if (Math.hypot(pets[1].x - camX, pets[1].z - camZ) < cullDist) renderCat(pets[1], false);
 }
@@ -4160,20 +4290,37 @@ function updateFpsAndAutoPerf(now, dt) {
       fp.className = currentFps >= 50 ? '' : (currentFps >= 35 ? 'fps-warn' : 'fps-low');
     }
 
-    // Automatic lights shutoff whenever FPS drops below 50 (after brief initial shader warmup)
-    if (warmupFrames >= 20) {
+    // Automatic lights shutoff + Dynamic Resolution Scaling (DRS) whenever FPS drops below 50
+    if (warmupFrames >= 16) {
       if (currentFps < 50) {
         highFpsHoldSec = 0;
         if (!autoLightsOff && manualLightsGrace <= 0) {
           autoLightsOff = true;
           syncLightsUI();
-          showToast('⚡ FPS < 50 — światła wyłączone automatycznie');
+          showToast('⚡ FPS < 50 — tryb Turbo FPS (światła wył. + auto-skalowanie)');
         }
-      } else if (autoLightsOff && !autoLightsLocked && currentFps >= 57) {
+        if (qualMode === 0) {
+          if (currentFps < 34) {
+            dynScale = Math.max(0.58, dynScale - 0.10);
+            shadowFrameSkip = currentFps < 24 ? 0 : 2;
+            shadowQuality = 1.0;
+          } else {
+            dynScale = Math.max(0.68, dynScale - 0.06);
+            shadowFrameSkip = 2;
+            shadowQuality = 1.0;
+          }
+          resize(false);
+        }
+      } else if (currentFps >= 56) {
         highFpsHoldSec += elapsedSec;
-        if (highFpsHoldSec >= 4.5) {
+        if (qualMode === 0 && highFpsHoldSec >= 2.5 && dynScale < 1.0) {
+          dynScale = Math.min(1.0, dynScale + 0.08);
+          if (dynScale >= 0.96 && !isSoftwareGPU) { shadowFrameSkip = 1; shadowQuality = 2.0; }
+          resize(false);
+          highFpsHoldSec = 0;
+        } else if (autoLightsOff && !autoLightsLocked && currentFps >= 57 && highFpsHoldSec >= 4.5) {
           autoLightsOff = false;
-          autoLightsLocked = true; // if turning back on drops FPS < 50 again, stay off to avoid flicker
+          autoLightsLocked = true;
           highFpsHoldSec = 0;
           syncLightsUI();
         }
@@ -4262,29 +4409,43 @@ function frame(now) {
   const focusX = mode === 'drive' ? car.x : player.x;
   const focusY = mode === 'drive' ? car.y : player.y;
   const focusZ = mode === 'drive' ? car.z : player.z;
-  const shadowHalfExt = mode === 'drive' ? 68.0 : 44.0;
-  const lightVP = computeLightVP(focusX, focusY, focusZ, tm.sunDir, shadowHalfExt);
+  const shadowActive = shadowReady && shadowFrameSkip > 0;
+  const shadowHalfExt = mode === 'drive' ? 64.0 : 42.0;
+  let lightVP = null;
 
-  // PASS 0: REAL-TIME 2048x2048 DIRECTIONAL SUN SHADOW MAP (every model casts shadows!)
-  if (shadowReady) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
-    gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
-    gl.clearColor(1.0, 1.0, 1.0, 1.0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-    gl.disable(gl.BLEND);
-    gl.depthMask(true);
-    if (loc.aPos >= 0 && loc.aPos !== shadowLoc.aPos) gl.disableVertexAttribArray(loc.aPos);
-    if (loc.aNor >= 0 && loc.aNor !== shadowLoc.aPos) gl.disableVertexAttribArray(loc.aNor);
-    if (loc.aCol >= 0 && loc.aCol !== shadowLoc.aPos) gl.disableVertexAttribArray(loc.aCol);
-    if (skyLoc.aQuad >= 0 && skyLoc.aQuad !== shadowLoc.aPos) gl.disableVertexAttribArray(skyLoc.aQuad);
-    gl.useProgram(shadowProg);
-    gl.uniformMatrix4fv(shadowLoc.uLightVP, false, new Float32Array(lightVP));
-    inShadowPass = true;
-    renderOpaqueScene(focusX, focusZ, shadowHalfExt + 22.0);
-    inShadowPass = false;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
+  // PASS 0: ADAPTIVE DIRECTIONAL SUN SHADOW MAP (throttled automatically when FPS < 50)
+  if (shadowActive) {
+    const needShadowUpdate = (shadowFrameSkip === 1) || (hudTick % shadowFrameSkip === 0) || !window._cachedLightVP;
+    if (needShadowUpdate) {
+      lightVP = computeLightVP(focusX, focusY, focusZ, tm.sunDir, shadowHalfExt);
+      window._cachedLightVP = lightVP;
+      for (let i = 0; i < 16; i++) _f32LVP[i] = lightVP[i];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+      gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+      gl.clearColor(1.0, 1.0, 1.0, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      if (loc.aPos >= 0 && loc.aPos !== shadowLoc.aPos) gl.disableVertexAttribArray(loc.aPos);
+      if (loc.aNor >= 0 && loc.aNor !== shadowLoc.aPos) gl.disableVertexAttribArray(loc.aNor);
+      if (loc.aCol >= 0 && loc.aCol !== shadowLoc.aPos) gl.disableVertexAttribArray(loc.aCol);
+      if (skyLoc.aQuad >= 0 && skyLoc.aQuad !== shadowLoc.aPos) gl.disableVertexAttribArray(skyLoc.aQuad);
+      gl.useProgram(shadowProg);
+      resetVboCache();
+      setFrustumCull(0, 1, 1.0, 1.0, false);
+      gl.uniformMatrix4fv(shadowLoc.uLightVP, false, _f32LVP);
+      inShadowPass = true;
+      renderOpaqueScene(focusX, focusZ, shadowHalfExt + 18.0);
+      inShadowPass = false;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    } else {
+      lightVP = window._cachedLightVP;
+      for (let i = 0; i < 16; i++) _f32LVP[i] = lightVP[i];
+    }
+  } else {
+    for (let i = 0; i < 16; i++) _f32LVP[i] = IDENT[i];
   }
 
   gl.clearColor(tm.sky[0], tm.sky[1], tm.sky[2], 1.0);
@@ -4296,6 +4457,7 @@ function frame(now) {
 
   // Switch to main PBR-like sunlit + PCF-shadowed shader
   gl.useProgram(prog);
+  resetVboCache();
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
 
@@ -4304,8 +4466,9 @@ function frame(now) {
   const worldFar = activeFogEnd + 24.0;
   const vp = mat4Mul(mat4Persp(fov, asp, camNear, worldFar), viewMat);
   const vpClouds = mat4Mul(mat4Persp(fov, asp, camNear, 650.0), viewMat);
-  gl.uniformMatrix4fv(loc.uVP, false, new Float32Array(vp));
-  gl.uniformMatrix4fv(loc.uLightVP, false, new Float32Array(lightVP));
+  for (let i = 0; i < 16; i++) _f32VP[i] = vp[i];
+  gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
+  gl.uniformMatrix4fv(loc.uLightVP, false, _f32LVP);
   const sl = Math.hypot(...tm.sunDir);
   gl.uniform3f(loc.uSunDir, tm.sunDir[0]/sl, tm.sunDir[1]/sl, tm.sunDir[2]/sl);
   gl.uniform3f(loc.uSunCol, tm.sunCol[0], tm.sunCol[1], tm.sunCol[2]);
@@ -4319,25 +4482,30 @@ function frame(now) {
   const cfx = Math.sin(car.yaw), cfz = Math.cos(car.yaw);
   gl.uniform3f(loc.uHeadPos, car.x + cfx * 2.45, car.y + 0.95, car.z + cfz * 2.45);
   gl.uniform3f(loc.uHeadFwd, cfx, -0.10 - Math.sin(car.pitch), cfz);
-  gl.uniform1f(loc.uShadowStrength, shadowReady ? tm.shadowStrength : 0.0);
+  gl.uniform1f(loc.uShadowStrength, shadowActive ? tm.shadowStrength : 0.0);
   gl.uniform1f(loc.uShadowTexel, 1.0 / SHADOW_SIZE);
+  gl.uniform1f(loc.uShadowQuality, shadowQuality);
   gl.uniform1f(loc.uReceiveShadow, 1.0);
   gl.uniform1f(loc.uCloudTime, timeSec);
   uploadActiveHouseLights(eye[0], eye[1], eye[2]);
 
-  if (shadowReady) {
+  if (shadowActive) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, shadowTex);
     gl.uniform1i(loc.uShadowMap, 0);
   }
 
-  // PASS 1: OPAQUE GEOMETRY (far objects hidden & culled behind fog) + HIGH 3D CLOUDS
+  // Enable horizontal camera frustum culling for main scene pass!
+  setFrustumCull(ctr[0] - eye[0], ctr[2] - eye[2], fov, asp, true);
+
+  // PASS 1: OPAQUE GEOMETRY (frustum + fog culled) + HIGH 3D CLOUDS
   gl.disable(gl.BLEND);
   gl.depthMask(true);
   const cullDist = activeFogEnd + 16.0;
   renderOpaqueScene(eye[0], eye[2], cullDist);
   renderClouds(eye[0], eye[2], vpClouds);
-  gl.uniformMatrix4fv(loc.uVP, false, new Float32Array(vp));
+  for (let i = 0; i < 16; i++) _f32VP[i] = vp[i];
+  gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
 
   // PASS 2: TRANSPARENT GLASS, WATER, SOFT CONTACT AO & DRAGON FIRE (culled behind fog)
   gl.enable(gl.BLEND);
@@ -4412,7 +4580,7 @@ function frame(now) {
       document.getElementById('tagHome').className = 'car-tag' + (garageDoor && garageDoor.open ? ' lit-b' : '');
     }
 
-    drawMinimap();
+    if (hudTick % 8 === 0) drawMinimap();
   }
 }
 
