@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v17 — Interaktywna Gra 3D (Regulacja Pory Dnia + Rzeczywiste Słońce wg Pn)</title>
+<title>Radziejewo 3D v18 — Interaktywna Gra 3D (Zima + Regulacja Grubości Śniegu x w mm)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -209,6 +209,46 @@
     font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px; cursor: pointer;
   }
   .tb-pre:hover { background: rgba(56, 189, 248, 0.3); color: #fff; }
+  /* Winter-Only Adjustable Snow Depth Row (x mm) */
+  #snowRow {
+    display: none; align-items: center; gap: 6px;
+    margin-top: 2px; padding-top: 4px;
+    border-top: 1px solid rgba(148, 163, 184, 0.22);
+  }
+  #snowRow.show { display: flex; }
+  .tb-snow-lbl {
+    font-size: 10px; font-weight: 800; color: #bae6fd; white-space: nowrap;
+  }
+  #snowSlider {
+    -webkit-appearance: none; appearance: none; flex: 1; min-width: 90px; height: 6px;
+    border-radius: 99px; outline: none; cursor: pointer;
+    background: linear-gradient(90deg, #334155 0%, #64748b 15%, #93c5fd 42%, #e0f2fe 72%, #ffffff 100%);
+    border: 1px solid rgba(255,255,255,0.22);
+  }
+  #snowSlider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 13px; height: 13px; border-radius: 50%;
+    background: #ffffff; border: 2px solid #0284c7; box-shadow: 0 0 6px rgba(125,211,252,0.9);
+    cursor: grab;
+  }
+  #snowSlider::-moz-range-thumb {
+    width: 13px; height: 13px; border-radius: 50%;
+    background: #ffffff; border: 2px solid #0284c7; box-shadow: 0 0 6px rgba(125,211,252,0.9);
+    cursor: grab;
+  }
+  .tb-mm-wrap {
+    display: inline-flex; align-items: center; gap: 2px;
+    background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(125, 211, 252, 0.42);
+    border-radius: 5px; padding: 1px 4px;
+  }
+  #snowInput {
+    width: 46px; background: transparent; border: none; outline: none;
+    color: #e0f2fe; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 10.5px; font-weight: 800; text-align: right;
+    -moz-appearance: textfield;
+  }
+  #snowInput::-webkit-outer-spin-button,
+  #snowInput::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .tb-mm-unit { font-size: 9.5px; font-weight: 700; color: #7dd3fc; }
   @media (max-width: 820px) {
     #timeBar { top: 44px; left: 10px; transform: none; min-width: 224px; max-width: calc(100vw - 134px); }
     .tb-presets { display: none; }
@@ -216,7 +256,7 @@
 
   /* Toast Notification */
   #toast {
-    position: fixed; top: 72px; left: 50%; transform: translateX(-50%) translateY(-10px);
+    position: fixed; top: 96px; left: 50%; transform: translateX(-50%) translateY(-10px);
     padding: 7px 14px; font-size: 11.5px; font-weight: 700; color: #f8fafc;
     opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
     border-color: rgba(74, 222, 128, 0.45); background: rgba(15, 23, 42, 0.92);
@@ -317,6 +357,21 @@
         <button class="tb-pre" data-sunpreset="night" title="Noc (księżyc i gwiazdy)">Noc</button>
       </div>
     </div>
+    <div id="snowRow" title="Pokrywa śnieżna x w milimetrach (widoczna wyłącznie w porze Zima)">
+      <span class="tb-snow-lbl">❄️ Śnieg x:</span>
+      <input id="snowSlider" type="range" min="0" max="1000" step="5" value="180" aria-label="Grubość śniegu x w mm">
+      <div class="tb-mm-wrap">
+        <input id="snowInput" type="number" min="0" max="2000" step="10" value="180" aria-label="Śnieg x w mm" title="Wpisz dokładną grubość śniegu x w mm (0–2000)">
+        <span class="tb-mm-unit">mm</span>
+      </div>
+      <div class="tb-presets">
+        <button class="tb-pre" data-snow="0" title="Brak śniegu (0 mm)">0</button>
+        <button class="tb-pre" data-snow="50" title="Lekki śnieg (50 mm = 5 cm)">50</button>
+        <button class="tb-pre" data-snow="200" title="Zimowa pokrywa (200 mm = 20 cm)">200</button>
+        <button class="tb-pre" data-snow="500" title="Głębokie zaspy (500 mm = 50 cm)">500</button>
+      </div>
+      <button id="btnSnowfall" class="tb-btn" title="Opady śniegu 3D (Włącz/Wyłącz)">🌨️</button>
+    </div>
   </div>
 
   <!-- Compact Menu & Help Drawer (hidden by default, opens only after clicking Help) -->
@@ -364,6 +419,7 @@
       <div><kbd>W</kbd><kbd>S</kbd> gaz/wstecz • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> Plaid</div>
       <div><kbd>Spacja</kbd> ręczny • <kbd>X</kbd> skrzydła • <kbd>G</kbd> brama • <kbd>C</kbd> kamera</div>
       <div><kbd>T</kbd>/<kbd>[</kbd><kbd>]</kbd> pora dnia • <kbd>Q</kbd> jakość • <kbd>P</kbd> miejsca • <kbd>H</kbd> HUD</div>
+      <div>❄️ Zima: suwak i pole <b>x mm</b> śniegu na górnym pasku</div>
     </div>
   </div>
 
@@ -511,15 +567,79 @@ const vsSrc = `
   uniform mat4 uVP;
   uniform mat4 uModel;
   uniform mat4 uLightVP;
+  uniform float uSnowDepth;
+  uniform float uSnowMode;
   varying vec3 vNor;
   varying vec4 vCol;
   varying vec3 vWorldPos;
   varying vec4 vShadowPos;
+  varying float vSnowLift;
+
+  float snowDriftFactor(vec2 xz) {
+    float w1 = sin(xz.x * 0.055 + xz.y * 0.040) * cos(xz.y * 0.048 - xz.x * 0.032);
+    float w2 = sin(xz.x * 0.19 - xz.y * 0.14) * 0.45;
+    return 1.0 + 0.14 * w1 + 0.05 * w2;
+  }
+
+  float calcSnowLift(vec3 wp, vec3 nor, vec4 col, float snowM, float mode) {
+    if (snowM <= 0.0005 || mode < 0.5 || mode > 4.5) return 0.0;
+    float drift = snowDriftFactor(wp.xz);
+    float inOverhang = (wp.x > -0.05 && wp.x < 15.11 &&
+      ((wp.z > -21.20 && wp.z < -19.46) || (wp.z > -1.70 && wp.z < 0.05))) ? 1.0 : 0.0;
+    float shelter = mix(1.0, 0.25, inOverhang);
+
+    if (mode < 1.5) {
+      // Mode 1: peninsula terrain + wooden pier
+      if (wp.y < -5.66) return 0.0;
+      if (col.b > 0.85 && col.g > 0.75) return 0.0; // cyan shoreline marker
+      if (col.r > col.g + 0.06 && col.g > col.b + 0.04 && wp.y < -4.2) {
+        return (nor.y > 0.7 && wp.y > -5.15) ? min(snowM * 0.40, 0.14) : 0.0;
+      }
+      float shoreFade = smoothstep(-5.66, -5.20, wp.y);
+      return snowM * drift * shoreFade;
+    } else if (mode < 2.5) {
+      // Mode 2: site (plot 254/102 lawn, driveway, terrace, pool coping, fences)
+      if (wp.x > 0.5 && wp.x < 14.5 && wp.z > -18.9 && wp.z < -2.2) return 0.0;
+      if (wp.x > 5.04 && wp.x < 15.04 && wp.z > 6.88 && wp.z < 11.90 && wp.y < -0.10) return 0.0;
+      bool isFence = (col.r < 0.30 && col.g < 0.30 && col.b < 0.32);
+      bool isRed   = (col.r > 0.75 && col.g < 0.35 && col.b < 0.30);
+      bool isPool  = (col.b > 0.70 && col.g > 0.58 && col.r < 0.45);
+      if (isFence || isRed || isPool || wp.y > 0.15) return 0.0;
+      bool isLawn = (col.g > col.r + 0.08 && col.g > col.b + 0.10);
+      if (isLawn) return snowM * drift * shelter;
+      if (wp.y > -0.25 && wp.y < 0.05) {
+        float eastCanopy = (wp.x > 15.05 && wp.x < 16.65 && wp.z > -7.95 && wp.z < -1.65) ? 0.30 : 1.0;
+        return snowM * 0.90 * drift * shelter * eastCanopy;
+      }
+      return 0.0;
+    } else if (mode < 3.5) {
+      // Mode 3: peninsula_roads (matches terrain snowpack so road never sinks under snow)
+      if (wp.y < -5.62) return 0.0;
+      float shoreFade = smoothstep(-5.66, -5.20, wp.y);
+      return snowM * drift * shoreFade;
+    } else {
+      // Mode 4: roof & slab_uf (pitched roof tiles + outdoor garage terrace & balconies)
+      if (nor.y < 0.62) return 0.0;
+      if (wp.y > 3.65) return min(snowM * 0.72, 0.42);
+      if (wp.x < 5.05 && wp.z > -10.05 && wp.z < -0.45 && wp.y > 1.75) return min(snowM * 0.72, 0.42);
+      if (wp.y > 3.30 && wp.y < 3.62) {
+        bool onGarageTerr = (wp.x < 5.05 && wp.z > -20.8 && wp.z < -9.9);
+        bool onBalcony = (wp.z < -19.46 || wp.z > -1.70);
+        if (onGarageTerr || onBalcony) return min(snowM * 0.85, 0.55);
+      }
+      return 0.0;
+    }
+  }
+
   void main() {
     vec4 wp = uModel * vec4(aPos, 1.0);
+    vec3 wNor = (uModel * vec4(aNor, 0.0)).xyz;
+    float sLift = calcSnowLift(wp.xyz, normalize(wNor + vec3(0.0, 0.0001, 0.0)), aCol, uSnowDepth, uSnowMode);
+    wp.y += sLift;
     vWorldPos = wp.xyz;
-    vNor = (uModel * vec4(aNor, 0.0)).xyz;
+    vNor = wNor;
     vCol = aCol;
+    vSnowLift = sLift;
     vShadowPos = uLightVP * wp;
     gl_Position = uVP * wp;
   }
@@ -534,6 +654,7 @@ const fsSrc = `
   varying vec4 vCol;
   varying vec3 vWorldPos;
   varying vec4 vShadowPos;
+  varying float vSnowLift;
   uniform vec3 uSunDir;
   uniform vec3 uSunCol;
   uniform vec3 uAmbCol;
@@ -556,9 +677,18 @@ const fsSrc = `
   uniform vec4 uLightPos[12];
   uniform vec4 uLightCol[12];
   uniform vec4 uClipPlane;
+  uniform float uSnowDepth;
+  uniform float uSnowMode;
+  uniform float uWinter;
 
   float unpackDepth(vec4 rgba) {
     return dot(rgba.rgb, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0));
+  }
+
+  float snowHash(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.5);
+    return fract(p.x * p.y);
   }
 
   float sampleShadowPCF(vec4 sp4, float ndl) {
@@ -592,7 +722,103 @@ const fsSrc = `
 
   void main() {
     if (dot(vWorldPos, uClipPlane.xyz) + uClipPlane.w < -0.005) discard;
+    // Prevent deep lifted plot/terrain snow from ever poking inside the house interior or pool basin!
+    if (uSnowDepth > 0.001 && uSnowMode > 0.5 && uSnowMode < 2.5) {
+      if (vWorldPos.x > 0.08 && vWorldPos.x < 14.98 && vWorldPos.z > -19.38 && vWorldPos.z < -1.78 && vWorldPos.y > -0.25) discard;
+      if (vWorldPos.x > 5.10 && vWorldPos.x < 14.98 && vWorldPos.z > 6.94 && vWorldPos.z < 11.84 && vWorldPos.y > -0.45 && vCol.g > vCol.r + 0.08) discard;
+    }
+
     vec3 n = normalize(vNor);
+    vec3 baseCol = vCol.rgb;
+    float baseAlpha = vCol.a;
+    float snowCov = 0.0;
+
+    // Winter dormant palette & real variable-depth x (mm) snowpack shading
+    if (uWinter > 0.5 && uSnowMode > 0.5) {
+      float sN1 = sin(vWorldPos.x * 0.23 + vWorldPos.z * 0.17) * cos(vWorldPos.z * 0.29 - vWorldPos.x * 0.19);
+      float sN2 = sin(vWorldPos.x * 1.15 - vWorldPos.z * 0.92) * cos(vWorldPos.z * 1.37 + vWorldPos.x * 0.88);
+      float sNoise = sN1 * 0.65 + sN2 * 0.35;
+
+      // Subtle dormant winter vegetation tint even at x = 0 mm
+      if ((uSnowMode < 2.5 || (uSnowMode > 4.5 && uSnowMode < 5.5)) && baseCol.g > baseCol.r + 0.05 && baseCol.g > baseCol.b + 0.05) {
+        baseCol = mix(baseCol, baseCol * vec3(0.84, 0.77, 0.68) + vec3(0.05, 0.045, 0.035), 0.45);
+      }
+
+      if (uSnowDepth > 0.0005) {
+        if (uSnowMode < 1.5) {
+          // Mode 1: peninsula terrain
+          bool isCyan = (vCol.b > 0.85 && vCol.g > 0.75);
+          if (!isCyan && vWorldPos.y > -5.66) {
+            float shoreM = smoothstep(-5.66, -5.26, vWorldPos.y);
+            float slopeM = smoothstep(0.24, 0.68, n.y);
+            snowCov = smoothstep(0.002, 0.048, uSnowDepth + sNoise * 0.015) * slopeM * shoreM;
+          }
+        } else if (uSnowMode < 2.5) {
+          // Mode 2: site (plot lawn, driveway, walkways, terrace, fences)
+          bool isFence = (vCol.r < 0.30 && vCol.g < 0.30 && vCol.b < 0.32);
+          bool isPool  = (vCol.b > 0.70 && vCol.g > 0.58 && vCol.r < 0.45);
+          if (isFence) {
+            if (n.y > 0.75) snowCov = smoothstep(0.015, 0.11, uSnowDepth) * 0.88;
+          } else if (!isPool) {
+            float inOverhang = (vWorldPos.x > -0.05 && vWorldPos.x < 15.11 &&
+              ((vWorldPos.z > -21.20 && vWorldPos.z < -19.46) || (vWorldPos.z > -1.70 && vWorldPos.z < 0.05))) ? 1.0 : 0.0;
+            float effD = uSnowDepth * mix(1.0, 0.28, inOverhang);
+            if (n.y > 0.45) {
+              snowCov = smoothstep(0.002, 0.055, effD + sNoise * 0.016);
+            } else if (vSnowLift > 0.015) {
+              // Stretched side edge of raised snowbank becomes crisp snow wall!
+              snowCov = smoothstep(0.015, 0.085, vSnowLift) * 0.94;
+            }
+          }
+        } else if (uSnowMode < 3.5) {
+          // Mode 3: peninsula_roads (tracks & gravel peek subtly through at low x mm, buried at deep x mm)
+          if (vWorldPos.y > -5.62) {
+            float shoreM = smoothstep(-5.66, -5.24, vWorldPos.y);
+            float trackNoise = sin(vWorldPos.x * 0.85 + vWorldPos.z * 0.65) * 0.014;
+            snowCov = smoothstep(0.006, 0.115, uSnowDepth + sNoise * 0.020 + trackNoise) * smoothstep(0.35, 0.75, n.y) * shoreM;
+          }
+        } else if (uSnowMode < 4.5) {
+          // Mode 4: roof & outdoor upper terrace/balconies
+          if (n.y > 0.60) {
+            bool isOutdoorRoof = (vWorldPos.y > 3.65) ||
+              (vWorldPos.x < 5.05 && vWorldPos.z > -10.05 && vWorldPos.z < -0.45 && vWorldPos.y > 1.75) ||
+              (vWorldPos.y > 3.30 && vWorldPos.y < 3.62 && ((vWorldPos.x < 5.05 && vWorldPos.z > -20.8 && vWorldPos.z < -9.9) || vWorldPos.z < -19.46 || vWorldPos.z > -1.70));
+            if (isOutdoorRoof) {
+              snowCov = smoothstep(0.008, 0.075, uSnowDepth + sNoise * 0.018) * 0.95;
+            }
+          }
+        } else if (uSnowMode < 5.5) {
+          // Mode 5: forest tree boughs (exclude brown bark trunks)
+          bool isBark = (vCol.r > vCol.g + 0.035 && vCol.g > vCol.b + 0.02 && vCol.r < 0.56);
+          if (!isBark) {
+            snowCov = smoothstep(0.008, 0.145, uSnowDepth + sNoise * 0.024) * smoothstep(0.08, 0.66, n.y) * 0.92;
+          }
+        } else {
+          // Mode 6: frozen Lake Borzechowskie & swimming pool winter ice / snow dusting
+          float iceAmt = smoothstep(0.005, 0.12, uSnowDepth);
+          float iceSnow = smoothstep(0.055, 0.34, uSnowDepth + sNoise * 0.045) * 0.84;
+          vec3 iceCol = vec3(0.70, 0.83, 0.91);
+          baseCol = mix(baseCol, iceCol, iceAmt * 0.78);
+          baseAlpha = mix(baseAlpha, 0.93, iceAmt * 0.72);
+          snowCov = iceSnow;
+        }
+      }
+
+      // Sculpted wind-blown snowdrift micro-normal shading on terrain/plot/roads
+      if (snowCov > 0.05 && uSnowMode < 3.5 && n.y > 0.45) {
+        float driftAmp = smoothstep(0.035, 0.35, uSnowDepth) * snowCov;
+        float gx = cos(vWorldPos.x * 0.055 + vWorldPos.z * 0.040) * 0.09 + cos(vWorldPos.x * 0.38 - vWorldPos.z * 0.25) * 0.045;
+        float gz = -sin(vWorldPos.z * 0.048 - vWorldPos.x * 0.032) * 0.09 + sin(vWorldPos.z * 0.35 + vWorldPos.x * 0.22) * 0.045;
+        n = normalize(n + vec3(-gx, 0.0, -gz) * driftAmp);
+      }
+
+      if (snowCov > 0.005) {
+        // Subtle natural snow tone variation (pure crisp snow with delicate wind-packed blue-white nuance)
+        vec3 snowAlb = mix(vec3(0.91, 0.94, 0.98), vec3(0.97, 0.98, 1.00), 0.5 + 0.5 * sN1);
+        baseCol = mix(baseCol, snowAlb, snowCov);
+      }
+    }
+
     float ndl = max(dot(n, uSunDir), 0.0);
     float ndlBack = max(dot(-n, uSunDir), 0.0) * 0.16;
     float hemi = 0.5 + 0.5 * n.y;
@@ -607,16 +833,23 @@ const fsSrc = `
       cloudMod = 1.0 - smoothstep(0.32, 0.88, cw) * 0.13 * uShadowStrength;
     }
 
-    // Crisp sun specular sheen on sunlit surfaces (skip pow() on shadowed/backlit pixels)
+    // Crisp sun specular sheen + sunlit winter snow-crystal sparkle glints
     vec3 viewDir = normalize(uCamPos - vWorldPos);
     float spec = 0.0;
     if (ndl > 0.01 && sunVis > 0.02) {
       vec3 halfVec = normalize(uSunDir + viewDir);
-      spec = pow(max(dot(n, halfVec), 0.0), 28.0) * 0.16 * ndl * sunVis;
+      float ndh = max(dot(n, halfVec), 0.0);
+      spec = pow(ndh, 28.0) * 0.16 * ndl * sunVis;
+      if (snowCov > 0.25) {
+        float spk = snowHash(floor(vWorldPos.xz * 6.5 + viewDir.xz * 1.5));
+        float glint = smoothstep(0.955, 0.996, spk) * pow(ndh, 6.0) * 0.52 * snowCov * sunVis;
+        spec += glint;
+      }
     }
 
-    // Physically grounded shadow response: direct sun is occluded, hemisphere sky ambient remains!
+    // Physically grounded shadow response (snow reflects luminous cool-blue sky ambient in shadows)
     vec3 lit = uAmbCol * (0.62 + 0.38 * hemi)
+             + uAmbCol * vec3(0.10, 0.15, 0.24) * snowCov * (0.55 + 0.45 * hemi)
              + uSunCol * (ndl * 0.90 * sunVis * cloudMod + ndlBack * (0.35 + 0.65 * sunVis))
              + uSunCol * spec;
 
@@ -659,26 +892,128 @@ const fsSrc = `
       }
     }
 
-    vec3 rgb = min(vCol.rgb * uTint * lit + uEmissive, 1.0);
+    vec3 rgb = min(baseCol * uTint * lit + uEmissive, 1.0);
     float dist = length(vWorldPos - uCamPos);
     float fogT = clamp((dist - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
     float fog = fogT * fogT * (3.0 - 2.0 * fogT);
     rgb = mix(rgb, uFogCol, fog);
-    float alpha = (vCol.a < 0.99) ? vCol.a * (1.0 - smoothstep(0.78, 1.0, fog)) : vCol.a;
+    float alpha = (baseAlpha < 0.99) ? baseAlpha * (1.0 - smoothstep(0.78, 1.0, fog)) : baseAlpha;
     gl_FragColor = vec4(rgb, alpha);
   }
 `;
 
-// Lightweight Depth-Only Shadow Map Shader (24-bit RGB packed -> 100% WebGL 1 compatible)
+// Lightweight Depth-Only Shadow Map Shader (24-bit RGB packed, synced with 3D snowpack height!)
 const shadowVsSrc = `
   attribute vec3 aPos;
+  attribute vec3 aNor;
+  attribute vec4 aCol;
   uniform mat4 uLightVP;
   uniform mat4 uModel;
+  uniform float uSnowDepth;
+  uniform float uSnowMode;
   varying float vDepth;
+
+  float snowDriftFactor(vec2 xz) {
+    float w1 = sin(xz.x * 0.055 + xz.y * 0.040) * cos(xz.y * 0.048 - xz.x * 0.032);
+    float w2 = sin(xz.x * 0.19 - xz.y * 0.14) * 0.45;
+    return 1.0 + 0.14 * w1 + 0.05 * w2;
+  }
+
+  float calcSnowLift(vec3 wp, vec3 nor, vec4 col, float snowM, float mode) {
+    if (snowM <= 0.0005 || mode < 0.5 || mode > 4.5) return 0.0;
+    float drift = snowDriftFactor(wp.xz);
+    float inOverhang = (wp.x > -0.05 && wp.x < 15.11 &&
+      ((wp.z > -21.20 && wp.z < -19.46) || (wp.z > -1.70 && wp.z < 0.05))) ? 1.0 : 0.0;
+    float shelter = mix(1.0, 0.25, inOverhang);
+
+    if (mode < 1.5) {
+      // Mode 1: peninsula terrain + wooden pier
+      if (wp.y < -5.66) return 0.0;
+      if (col.b > 0.85 && col.g > 0.75) return 0.0; // cyan shoreline marker
+      if (col.r > col.g + 0.06 && col.g > col.b + 0.04 && wp.y < -4.2) {
+        return (nor.y > 0.7 && wp.y > -5.15) ? min(snowM * 0.40, 0.14) : 0.0;
+      }
+      float shoreFade = smoothstep(-5.66, -5.20, wp.y);
+      return snowM * drift * shoreFade;
+    } else if (mode < 2.5) {
+      // Mode 2: site (plot 254/102 lawn, driveway, terrace, pool coping, fences)
+      if (wp.x > 0.5 && wp.x < 14.5 && wp.z > -18.9 && wp.z < -2.2) return 0.0;
+      if (wp.x > 5.04 && wp.x < 15.04 && wp.z > 6.88 && wp.z < 11.90 && wp.y < -0.10) return 0.0;
+      bool isFence = (col.r < 0.30 && col.g < 0.30 && col.b < 0.32);
+      bool isRed   = (col.r > 0.75 && col.g < 0.35 && col.b < 0.30);
+      bool isPool  = (col.b > 0.70 && col.g > 0.58 && col.r < 0.45);
+      if (isFence || isRed || isPool || wp.y > 0.15) return 0.0;
+      bool isLawn = (col.g > col.r + 0.08 && col.g > col.b + 0.10);
+      if (isLawn) return snowM * drift * shelter;
+      if (wp.y > -0.25 && wp.y < 0.05) {
+        float eastCanopy = (wp.x > 15.05 && wp.x < 16.65 && wp.z > -7.95 && wp.z < -1.65) ? 0.30 : 1.0;
+        return snowM * 0.90 * drift * shelter * eastCanopy;
+      }
+      return 0.0;
+    } else if (mode < 3.5) {
+      // Mode 3: peninsula_roads (matches terrain snowpack so road never sinks under snow)
+      if (wp.y < -5.62) return 0.0;
+      float shoreFade = smoothstep(-5.66, -5.20, wp.y);
+      return snowM * drift * shoreFade;
+    } else {
+      // Mode 4: roof & slab_uf (pitched roof tiles + outdoor garage terrace & balconies)
+      if (nor.y < 0.62) return 0.0;
+      if (wp.y > 3.65) return min(snowM * 0.72, 0.42);
+      if (wp.x < 5.05 && wp.z > -10.05 && wp.z < -0.45 && wp.y > 1.75) return min(snowM * 0.72, 0.42);
+      if (wp.y > 3.30 && wp.y < 3.62) {
+        bool onGarageTerr = (wp.x < 5.05 && wp.z > -20.8 && wp.z < -9.9);
+        bool onBalcony = (wp.z < -19.46 || wp.z > -1.70);
+        if (onGarageTerr || onBalcony) return min(snowM * 0.85, 0.55);
+      }
+      return 0.0;
+    }
+  }
+
   void main() {
-    vec4 lp = uLightVP * uModel * vec4(aPos, 1.0);
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vec3 wNor = (uModel * vec4(aNor, 0.0)).xyz;
+    wp.y += calcSnowLift(wp.xyz, normalize(wNor + vec3(0.0, 0.0001, 0.0)), aCol, uSnowDepth, uSnowMode);
+    vec4 lp = uLightVP * wp;
     vDepth = lp.z * 0.5 + 0.5;
     gl_Position = lp;
+  }
+`;
+
+// Lightweight 3D Winter Snowfall Point-Sprite Shader (active only in Winter when toggled on)
+const snowFallVsSrc = `
+  attribute vec3 aSeed;
+  uniform mat4 uVP;
+  uniform vec3 uCamPos;
+  uniform float uTime;
+  uniform float uBoxHalf;
+  varying float vAlpha;
+  void main() {
+    float span = uBoxHalf * 2.0;
+    vec3 p = aSeed * span;
+    p.y -= uTime * (1.45 + fract(aSeed.x * 19.3) * 1.15);
+    p.x += sin(uTime * 0.9 + aSeed.z * 31.4) * 1.25 + uTime * 0.55;
+    p.z += cos(uTime * 0.75 + aSeed.x * 27.1) * 1.05;
+    vec3 rel = mod(p - uCamPos + uBoxHalf, span) - uBoxHalf;
+    vec3 wp = uCamPos + rel;
+    // Keep falling snowflakes outdoors (hide inside enclosed house volume)
+    bool inHouse = (wp.x > 0.1 && wp.x < 14.95 && wp.z > -19.35 && wp.z < -1.80 && wp.y > -0.1 && wp.y < 8.4);
+    float dist = length(rel);
+    vAlpha = inHouse ? 0.0 : (1.0 - smoothstep(uBoxHalf * 0.55, uBoxHalf, dist)) * smoothstep(0.6, 2.2, dist);
+    gl_Position = uVP * vec4(wp, 1.0);
+    gl_PointSize = clamp(36.0 / max(1.0, gl_Position.w), 1.6, 5.2);
+  }
+`;
+const snowFallFsSrc = `
+  precision mediump float;
+  uniform vec3 uSnowCol;
+  varying float vAlpha;
+  void main() {
+    if (vAlpha < 0.02) discard;
+    vec2 c = gl_PointCoord - vec2(0.5);
+    float r2 = dot(c, c);
+    if (r2 > 0.25) discard;
+    float soft = 1.0 - smoothstep(0.08, 0.25, r2);
+    gl_FragColor = vec4(uSnowCol, soft * vAlpha * 0.88);
   }
 `;
 const shadowFsSrc = `
@@ -814,6 +1149,7 @@ function linkProgram(vs, fs) {
 const prog = linkProgram(vsSrc, fsSrc);
 const shadowProg = linkProgram(shadowVsSrc, shadowFsSrc);
 const skyProg = linkProgram(skyVsSrc, skyFsSrc);
+const snowFallProg = linkProgram(snowFallVsSrc, snowFallFsSrc);
 
 const loc = {
   aPos: gl.getAttribLocation(prog, 'aPos'),
@@ -844,13 +1180,40 @@ const loc = {
   uLightPos: gl.getUniformLocation(prog, 'uLightPos[0]'),
   uLightCol: gl.getUniformLocation(prog, 'uLightCol[0]'),
   uClipPlane: gl.getUniformLocation(prog, 'uClipPlane'),
+  uSnowDepth: gl.getUniformLocation(prog, 'uSnowDepth'),
+  uSnowMode: gl.getUniformLocation(prog, 'uSnowMode'),
+  uWinter: gl.getUniformLocation(prog, 'uWinter'),
 };
 
 const shadowLoc = {
   aPos: gl.getAttribLocation(shadowProg, 'aPos'),
+  aNor: gl.getAttribLocation(shadowProg, 'aNor'),
+  aCol: gl.getAttribLocation(shadowProg, 'aCol'),
   uLightVP: gl.getUniformLocation(shadowProg, 'uLightVP'),
   uModel: gl.getUniformLocation(shadowProg, 'uModel'),
+  uSnowDepth: gl.getUniformLocation(shadowProg, 'uSnowDepth'),
+  uSnowMode: gl.getUniformLocation(shadowProg, 'uSnowMode'),
 };
+
+const snowFallLoc = {
+  aSeed: gl.getAttribLocation(snowFallProg, 'aSeed'),
+  uVP: gl.getUniformLocation(snowFallProg, 'uVP'),
+  uCamPos: gl.getUniformLocation(snowFallProg, 'uCamPos'),
+  uTime: gl.getUniformLocation(snowFallProg, 'uTime'),
+  uBoxHalf: gl.getUniformLocation(snowFallProg, 'uBoxHalf'),
+  uSnowCol: gl.getUniformLocation(snowFallProg, 'uSnowCol'),
+};
+
+const SNOW_PARTICLE_COUNT = 900;
+const snowSeedBuf = gl.createBuffer();
+(function initSnowSeeds() {
+  const arr = new Float32Array(SNOW_PARTICLE_COUNT * 3);
+  let s = 42017;
+  const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  for (let i = 0; i < SNOW_PARTICLE_COUNT * 3; i++) arr[i] = rnd();
+  gl.bindBuffer(gl.ARRAY_BUFFER, snowSeedBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+})();
 
 const skyLoc = {
   aQuad: gl.getAttribLocation(skyProg, 'aQuad'),
@@ -955,6 +1318,16 @@ function drawBuf(buf, modelMat, emR = 0, emG = 0, emB = 0, tR = 1, tG = 1, tB = 
       gl.bindBuffer(gl.ARRAY_BUFFER, buf.pb);
       gl.enableVertexAttribArray(shadowLoc.aPos);
       gl.vertexAttribPointer(shadowLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+      if (shadowLoc.aNor >= 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf.nb);
+        gl.enableVertexAttribArray(shadowLoc.aNor);
+        gl.vertexAttribPointer(shadowLoc.aNor, 3, gl.FLOAT, false, 0, 0);
+      }
+      if (shadowLoc.aCol >= 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf.cb);
+        gl.enableVertexAttribArray(shadowLoc.aCol);
+        gl.vertexAttribPointer(shadowLoc.aCol, 4, gl.FLOAT, false, 0, 0);
+      }
       _boundBufShadow = buf;
     }
     gl.drawArrays(gl.TRIANGLES, 0, buf.count);
@@ -1165,6 +1538,7 @@ function renderMirrorReflection(m, eye, ctr, vp, tm) {
   gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
   gl.uniform3f(loc.uCamPos, rEye[0], rEye[1], rEye[2]);
   gl.uniform4f(loc.uClipPlane, nx, ny, nz, d - 0.008);
+  gl.uniform1f(loc.uSnowMode, 0.0);
   setFrustumCull(0, 1, 1.0, 1.0, false);
 
   // Flip frontFace because planar reflection reverses triangle winding!
@@ -1521,7 +1895,8 @@ function queryGround(x, z, allowHouseFloor = false) {
   if (x >= 0.45 && x <= 7.45 && z >= -19.25 && z <= -12.65) {
     return { y: -0.04, surf: 3 };
   }
-  return { y: bestY, surf: bestSurf };
+  const snowLift = getSnowGroundLift(x, z, bestY, bestSurf);
+  return { y: bestY + snowLift, surf: bestSurf };
 }
 
 // ===================== COLLISION HELPERS =====================
@@ -1616,6 +1991,11 @@ function playTone(f0, f1, dur, vol = 0.08, type = 'sine') {
 }
 
 function playStepSound(surf) {
+  if (surf !== 4 && getActiveSnowMm() >= 15) {
+    // Crisp soft winter snow crunch
+    playTone(340 + Math.random()*90, 120, 0.075, 0.032, 'sawtooth');
+    return;
+  }
   const f = surf === 4 ? 155 : (surf === 2 ? 125 : 95);
   playTone(f + Math.random()*25, 45, 0.06, 0.035, 'triangle');
 }
@@ -1718,9 +2098,46 @@ const SEASONS = [
 ];
 
 let timeOfDay = 14.0;      // hours [0..24), default 14:00 sunny afternoon
-let seasonIdx = 0;         // default Summer solstice (21 VI)
+let seasonIdx = 0;         // default Summer solstice (21 VI); 3 = Zima (21 XII)
 let timePlaying = false;   // timelapse play/pause
 let timePresetCycle = 1;   // for T key preset cycle
+let snowMm = 180;          // adjustable winter snow depth x in mm (0..2000 mm, active ONLY in Winter!)
+let snowfallOn = false;    // optional 3D falling snow particles in Winter
+
+function isWinterSeason() { return seasonIdx === 3; }
+function getActiveSnowMm() { return seasonIdx === 3 ? snowMm : 0; }
+function getActiveSnowM() { return (seasonIdx === 3 ? snowMm : 0) * 0.001; }
+
+function snowDriftFactorJS(x, z) {
+  const w1 = Math.sin(x * 0.055 + z * 0.040) * Math.cos(z * 0.048 - x * 0.032);
+  const w2 = Math.sin(x * 0.19 - z * 0.14) * 0.45;
+  return 1.0 + 0.14 * w1 + 0.05 * w2;
+}
+
+// Compute physical 3D snowpack height lift (meters) matching vertex shader calcSnowLift
+function getSnowGroundLift(x, z, baseY, surf) {
+  const snowM = getActiveSnowM();
+  if (snowM <= 0.0005) return 0.0;
+  if (surf === 4 || surf === 5 || surf === 6 || baseY < WATER_Y + 0.08) return 0.0;
+  // Exclude enclosed ground-floor house & garage interior
+  if (x > -0.05 && x < 15.11 && z > -19.48 && z < -1.68) return 0.0;
+  const drift = snowDriftFactorJS(x, z);
+  const shoreFade = smoothstepJS(-5.66, -5.20, baseY);
+  const inOverhang = (x > -0.05 && x < 15.11 &&
+    ((z > -21.20 && z < -19.46) || (z > -1.70 && z < 0.05))) ? 1.0 : 0.0;
+  const shelter = 1.0 - 0.75 * inOverhang;
+  let lift = 0.0;
+  if (surf === 2) {
+    lift = Math.min(snowM * 0.40, 0.14);
+  } else if (surf === 3) {
+    const eastCanopy = (x > 15.05 && x < 16.65 && z > -7.95 && z < -1.65) ? 0.30 : 1.0;
+    lift = snowM * 0.90 * drift * shelter * eastCanopy;
+  } else {
+    lift = snowM * drift * shoreFade * shelter;
+  }
+  // Light natural boot/tire compression (~20% sinkage, capped at 14 cm) so feet & tires sit naturally on snow
+  return Math.max(0.0, lift - Math.min(lift * 0.20, 0.14));
+}
 
 function mix3(a, b, t) {
   return [a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, a[2] + (b[2]-a[2])*t];
@@ -1828,7 +2245,8 @@ let _cachedTimeKey = '';
 let _cachedTimeState = null;
 
 function getCurrentTimeState() {
-  const key = seasonIdx + ':' + Math.round(timeOfDay * 600);
+  const actSnowMm = getActiveSnowMm();
+  const key = seasonIdx + ':' + actSnowMm + ':' + Math.round(timeOfDay * 600);
   if (_cachedTimeState && _cachedTimeKey === key) return _cachedTimeState;
   _cachedTimeKey = key;
 
@@ -1887,12 +2305,17 @@ function getCurrentTimeState() {
     icon = (timeOfDay < 12.5) ? '🌅' : '🌇';
   }
 
+  // Subtle crisp winter atmospheric tint & snow albedo bounce when snow is present in Winter
+  const winterSnowT = isWinterSeason() ? smoothstepJS(5, 160, actSnowMm) * (1.0 - isNight * 0.65) : 0.0;
+  const fogCol = winterSnowT > 0.001 ? mix3(pal.fog, [0.80, 0.87, 0.95], winterSnowT * 0.35) : pal.fog;
+  const ambCol = winterSnowT > 0.001 ? mix3(pal.ambCol, [pal.ambCol[0]*1.04, pal.ambCol[1]*1.08, pal.ambCol[2]*1.14], winterSnowT * 0.55) : pal.ambCol;
+
   _cachedTimeState = {
     name: `${phaseName} ${formatHourHHMM(timeOfDay)}`,
     phaseName, icon, altDeg, azDeg,
     sky: pal.sky, zenith: pal.zenith, horizon: pal.horizon,
     sunDisk: pal.sunDisk, cloudTint: pal.cloudTint, cloudEm: pal.cloudEm,
-    fog: pal.fog, sunCol: pal.sunCol, ambCol: pal.ambCol,
+    fog: fogCol, sunCol: pal.sunCol, ambCol: ambCol,
     sunDir, sunSkyDir, moonDir,
     shadowStrength, isNight, headlight,
     indoorAuto, indoorOn, extLightMult,
@@ -1920,6 +2343,28 @@ function syncTimeUI() {
     pb.textContent = timePlaying ? '⏸' : '▶';
     pb.classList.toggle('playing', timePlaying);
   }
+  syncSnowUI();
+}
+
+function syncSnowUI() {
+  const row = document.getElementById('snowRow');
+  if (row) row.classList.toggle('show', isWinterSeason());
+  const sld = document.getElementById('snowSlider');
+  if (sld && document.activeElement !== sld) sld.value = String(clamp(snowMm, 0, 1000));
+  const inp = document.getElementById('snowInput');
+  if (inp && document.activeElement !== inp) inp.value = String(Math.round(snowMm));
+  const sfBtn = document.getElementById('btnSnowfall');
+  if (sfBtn) sfBtn.classList.toggle('playing', snowfallOn);
+}
+
+function setSnowMm(val, toastMsg) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return;
+  snowMm = clamp(Math.round(n), 0, 2000);
+  _cachedTimeKey = '';
+  window._cachedLightVP = null;
+  syncSnowUI();
+  if (toastMsg) showToast(toastMsg);
 }
 
 function setTimeOfDay(h, toastMsg) {
@@ -2026,6 +2471,8 @@ function setHelpMenuOpen(open) {
 }
 
 window.addEventListener('keydown', e => {
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === 'INPUT' && document.activeElement.type === 'number') return;
   keys[e.code] = true;
   initAudio();
   if (!started) return;
@@ -2360,15 +2807,56 @@ function cycleTimeOfDay() {
     syncTimeUI();
     const s = SEASONS[seasonIdx];
     const ev = getSeasonSunEvents(seasonIdx);
-    showToast(`📅 ${s.name} — wsch. ${formatHourHHMM(ev.sunrise)}, zach. ${formatHourHHMM(ev.sunset)}`);
+    if (isWinterSeason()) {
+      showToast(`❄️ ${s.name} — śnieg x = ${snowMm} mm (wsch. ${formatHourHHMM(ev.sunrise)}, zach. ${formatHourHHMM(ev.sunset)})`);
+    } else {
+      showToast(`📅 ${s.name} — wsch. ${formatHourHHMM(ev.sunrise)}, zach. ${formatHourHHMM(ev.sunset)}`);
+    }
   });
-  bar.querySelectorAll('.tb-pre').forEach(btn => {
+  bar.querySelectorAll('.tb-pre[data-sunpreset]').forEach(btn => {
     btn.addEventListener('click', () => {
       initAudio();
       timePlaying = false;
       jumpSunPreset(btn.dataset.sunpreset);
     });
   });
+  // Winter snow depth (x in mm) controls
+  const snowSld = document.getElementById('snowSlider');
+  const snowInp = document.getElementById('snowInput');
+  if (snowSld) {
+    snowSld.addEventListener('input', () => {
+      setSnowMm(parseFloat(snowSld.value));
+    });
+  }
+  if (snowInp) {
+    snowInp.addEventListener('input', () => {
+      if (snowInp.value === '') return;
+      setSnowMm(parseFloat(snowInp.value));
+    });
+    snowInp.addEventListener('change', () => {
+      setSnowMm(parseFloat(snowInp.value) || 0, `❄️ Śnieg x = ${snowMm} mm (${(snowMm/10).toFixed(1)} cm)`);
+    });
+    snowInp.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') snowInp.blur();
+    });
+  }
+  bar.querySelectorAll('.tb-pre[data-snow]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      initAudio();
+      const mm = parseInt(btn.dataset.snow, 10) || 0;
+      setSnowMm(mm, `❄️ Śnieg x = ${mm} mm (${(mm/10).toFixed(1)} cm)`);
+    });
+  });
+  const sfBtn = document.getElementById('btnSnowfall');
+  if (sfBtn) {
+    sfBtn.addEventListener('click', () => {
+      initAudio();
+      snowfallOn = !snowfallOn;
+      syncSnowUI();
+      showToast(snowfallOn ? '🌨️ Opady śniegu 3D: WŁ' : '❄️ Opady śniegu 3D: WYŁ');
+    });
+  }
   syncTimeUI();
 })();
 
@@ -2613,7 +3101,9 @@ function updatePlayer(dt) {
   if (player.floor === 2 && targetFloorY !== null) {
     groundY = targetFloorY; surf = 4;
   } else if (player.floor === 1) {
-    groundY = 3.44; surf = 4;
+    const onOpenUf = (player.x < 5.05 && player.z < -9.9 && player.z > -20.8) || player.z > -1.70 || player.z < -19.46;
+    const ufSnow = onOpenUf ? Math.min(getActiveSnowM() * 0.85, 0.55) * 0.78 : 0.0;
+    groundY = 3.44 + ufSnow; surf = onOpenUf && ufSnow > 0.01 ? 0 : 4;
   } else {
     const g = queryGround(player.x, player.z, true);
     groundY = g.y; surf = g.surf;
@@ -2686,9 +3176,10 @@ function updateCar(dt) {
 
   const gCenter = queryGround(car.x, car.z, false);
   const onPaved = (gCenter.surf === 1 || gCenter.surf === 3);
-  const maxFwd = car.plaid ? (onPaved ? 47.0 : 34.0) : (onPaved ? 30.0 : 23.0);
-  const maxRev = 12.0;
-  const accel = (car.plaid ? 19.5 : 12.4) * (onPaved ? 1.0 : 0.85);
+  const snowDrag = clamp(getActiveSnowM() * 0.55, 0, 0.38);
+  const maxFwd = (car.plaid ? (onPaved ? 47.0 : 34.0) : (onPaved ? 30.0 : 23.0)) * (1.0 - snowDrag);
+  const maxRev = 12.0 * (1.0 - snowDrag * 0.5);
+  const accel = (car.plaid ? 19.5 : 12.4) * (onPaved ? 1.0 : 0.85) * (1.0 - snowDrag * 0.45);
 
   car.braking = false;
   if (handbrake) {
@@ -2860,7 +3351,8 @@ function drawMinimap() {
   const toX = x => W * 0.5 + (x - cx) * sc;
   const toY = z => H * 0.5 + (z - cz) * sc;
 
-  mmCtx.fillStyle = '#0b253c';
+  const mmSnowT = isWinterSeason() ? clamp(snowMm / 250.0, 0, 1) : 0;
+  mmCtx.fillStyle = mmSnowT > 0.05 ? '#1b3552' : '#0b253c';
   mmCtx.fillRect(0, 0, W, H);
 
   // Roads
@@ -2890,8 +3382,8 @@ function drawMinimap() {
   // Plot 254/102 outline
   const pl = PHYS.minimap.plot;
   if (pl && pl.length >= 3) {
-    mmCtx.fillStyle = 'rgba(74, 222, 128, 0.16)';
-    mmCtx.strokeStyle = '#4ade80';
+    mmCtx.fillStyle = mmSnowT > 0.05 ? `rgba(224, 242, 254, ${(0.18 + mmSnowT * 0.34).toFixed(2)})` : 'rgba(74, 222, 128, 0.16)';
+    mmCtx.strokeStyle = mmSnowT > 0.05 ? '#bae6fd' : '#4ade80';
     mmCtx.lineWidth = 1.4;
     mmCtx.beginPath();
     mmCtx.moveTo(toX(pl[0][0]), toY(pl[0][1]));
@@ -3009,6 +3501,13 @@ function drawMinimap() {
   mmCtx.fillStyle = '#fca5a5';
   mmCtx.font = 'bold 8.5px sans-serif';
   mmCtx.fillText('Pn', cX - 24, cY - 7);
+  if (isWinterSeason() && snowMm > 0) {
+    mmCtx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    mmCtx.fillRect(5, 5, 58, 15);
+    mmCtx.fillStyle = '#e0f2fe';
+    mmCtx.font = 'bold 9px monospace';
+    mmCtx.fillText(`❄ ${snowMm}mm`, 8, 15);
+  }
   mmCtx.restore();
 }
 
@@ -3957,6 +4456,8 @@ function renderSkyDome(eye, ctr, fov, asp, timeSec) {
   if (loc.aNor >= 0 && loc.aNor !== skyLoc.aQuad) gl.disableVertexAttribArray(loc.aNor);
   if (loc.aCol >= 0 && loc.aCol !== skyLoc.aQuad) gl.disableVertexAttribArray(loc.aCol);
   if (shadowLoc.aPos >= 0 && shadowLoc.aPos !== skyLoc.aQuad) gl.disableVertexAttribArray(shadowLoc.aPos);
+  if (shadowLoc.aNor >= 0 && shadowLoc.aNor !== skyLoc.aQuad) gl.disableVertexAttribArray(shadowLoc.aNor);
+  if (shadowLoc.aCol >= 0 && shadowLoc.aCol !== skyLoc.aQuad) gl.disableVertexAttribArray(shadowLoc.aCol);
   gl.useProgram(skyProg);
   gl.disable(gl.DEPTH_TEST);
   gl.depthMask(false);
@@ -4797,6 +5298,33 @@ function renderCat(p, passGlass) {
 const HOUSE_INTERIOR_LAYERS = new Set(['gf_interior', 'uf_interior', 'furniture']);
 const HOUSE_EXTERIOR_LAYERS = new Set(['gf_exterior', 'slab_uf', 'uf_exterior', 'roof']);
 
+function renderSnowfall(eye, vp, timeSec, tm) {
+  if (!isWinterSeason() || !snowfallOn || snowMm <= 0) return;
+  if (loc.aPos >= 0 && loc.aPos !== snowFallLoc.aSeed) gl.disableVertexAttribArray(loc.aPos);
+  if (loc.aNor >= 0 && loc.aNor !== snowFallLoc.aSeed) gl.disableVertexAttribArray(loc.aNor);
+  if (loc.aCol >= 0 && loc.aCol !== snowFallLoc.aSeed) gl.disableVertexAttribArray(loc.aCol);
+  gl.useProgram(snowFallProg);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+  for (let i = 0; i < 16; i++) _f32VP[i] = vp[i];
+  gl.uniformMatrix4fv(snowFallLoc.uVP, false, _f32VP);
+  gl.uniform3f(snowFallLoc.uCamPos, eye[0], eye[1], eye[2]);
+  gl.uniform1f(snowFallLoc.uTime, timeSec);
+  gl.uniform1f(snowFallLoc.uBoxHalf, 28.0);
+  const bright = 0.45 + 0.55 * (1.0 - tm.isNight);
+  gl.uniform3f(snowFallLoc.uSnowCol, 0.94 * bright + 0.06, 0.97 * bright + 0.06, 1.0 * bright + 0.08);
+  gl.bindBuffer(gl.ARRAY_BUFFER, snowSeedBuf);
+  gl.enableVertexAttribArray(snowFallLoc.aSeed);
+  gl.vertexAttribPointer(snowFallLoc.aSeed, 3, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.POINTS, 0, SNOW_PARTICLE_COUNT);
+  if (snowFallLoc.aSeed >= 0 && snowFallLoc.aSeed !== loc.aPos && snowFallLoc.aSeed !== loc.aNor && snowFallLoc.aSeed !== loc.aCol) {
+    gl.disableVertexAttribArray(snowFallLoc.aSeed);
+  }
+  gl.useProgram(prog);
+  resetVboCache();
+}
+
 // Helper to render opaque models with fog-distance culling + anti-Z-fighting back-face culling & road offset
 function renderOpaqueScene(camX, camZ, maxCullDist) {
   const cullDist = maxCullDist || (activeFogEnd + 16.0);
@@ -4804,6 +5332,9 @@ function renderOpaqueScene(camX, camZ, maxCullDist) {
   const showInterior = houseDist < Math.min(125.0, cullDist);
   const showHouseExt = houseDist < cullDist + 24.0;
 
+  const setSnowMode = (m) => {
+    gl.uniform1f(inShadowPass ? shadowLoc.uSnowMode : loc.uSnowMode, m);
+  };
   // Solid architectural & terrain layers: BACK-FACE CULLING cuts rasterization ~50% & prevents Z-fighting
   gl.enable(gl.CULL_FACE);
   gl.cullFace(gl.BACK);
@@ -4812,21 +5343,29 @@ function renderOpaqueScene(camX, camZ, maxCullDist) {
     if (inShadowPass && k === 'furniture') continue;
     if (HOUSE_INTERIOR_LAYERS.has(k) && !showInterior) continue;
     if (HOUSE_EXTERIOR_LAYERS.has(k) && !showHouseExt) continue;
+    const sm = (k === 'peninsula') ? 1.0
+             : (k === 'site') ? 2.0
+             : (k === 'roof' || k === 'slab_uf') ? 4.0 : 0.0;
+    setSnowMode(sm);
     drawBuf(worldBufs[k].op, IDENT);
   }
   if (!inShadowPass && worldBufs.peninsula_roads && worldBufs.peninsula_roads.op) {
+    setSnowMode(3.0);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1.5, -2.5);
     drawBuf(worldBufs.peninsula_roads.op, IDENT);
     gl.disable(gl.POLYGON_OFFSET_FILL);
   }
+  setSnowMode(0.0);
   if (showHouseExt) {
     for (const d of doors) renderDoor(d, false);
   }
 
   // Open/organic/detailed models: keep double-sided so no thin leaves/wings/bulbs are ever culled
   gl.disable(gl.CULL_FACE);
+  setSnowMode(5.0);
   renderTrees(camX, camZ, cullDist);
+  setSnowMode(0.0);
   if (showInterior && !inShadowPass) renderHouseFixtures();
   if (Math.hypot(car.x - camX, car.z - camZ) < cullDist + 10.0) {
     renderTesla(false);
@@ -5046,14 +5585,17 @@ function frame(now) {
       gl.enable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
       gl.depthMask(true);
-      if (loc.aPos >= 0 && loc.aPos !== shadowLoc.aPos) gl.disableVertexAttribArray(loc.aPos);
-      if (loc.aNor >= 0 && loc.aNor !== shadowLoc.aPos) gl.disableVertexAttribArray(loc.aNor);
-      if (loc.aCol >= 0 && loc.aCol !== shadowLoc.aPos) gl.disableVertexAttribArray(loc.aCol);
-      if (skyLoc.aQuad >= 0 && skyLoc.aQuad !== shadowLoc.aPos) gl.disableVertexAttribArray(skyLoc.aQuad);
+      const shKeep = new Set([shadowLoc.aPos, shadowLoc.aNor, shadowLoc.aCol]);
+      if (loc.aPos >= 0 && !shKeep.has(loc.aPos)) gl.disableVertexAttribArray(loc.aPos);
+      if (loc.aNor >= 0 && !shKeep.has(loc.aNor)) gl.disableVertexAttribArray(loc.aNor);
+      if (loc.aCol >= 0 && !shKeep.has(loc.aCol)) gl.disableVertexAttribArray(loc.aCol);
+      if (skyLoc.aQuad >= 0 && !shKeep.has(skyLoc.aQuad)) gl.disableVertexAttribArray(skyLoc.aQuad);
       gl.useProgram(shadowProg);
       resetVboCache();
       setFrustumCull(0, 1, 1.0, 1.0, false);
       gl.uniformMatrix4fv(shadowLoc.uLightVP, false, _f32LVP);
+      gl.uniform1f(shadowLoc.uSnowDepth, getActiveSnowM());
+      gl.uniform1f(shadowLoc.uSnowMode, 0.0);
       inShadowPass = true;
       renderOpaqueScene(focusX, focusZ, shadowHalfExt + 18.0);
       inShadowPass = false;
@@ -5108,6 +5650,9 @@ function frame(now) {
   gl.uniform1f(loc.uCloudTime, timeSec);
   uploadActiveHouseLights(eye[0], eye[1], eye[2]);
   gl.uniform4f(loc.uClipPlane, 0.0, 0.0, 0.0, 1.0);
+  gl.uniform1f(loc.uSnowDepth, getActiveSnowM());
+  gl.uniform1f(loc.uWinter, isWinterSeason() ? 1.0 : 0.0);
+  gl.uniform1f(loc.uSnowMode, 0.0);
 
   if (shadowActive) {
     gl.activeTexture(gl.TEXTURE0);
@@ -5151,8 +5696,10 @@ function frame(now) {
   for (const k of layerNames) {
     if (HOUSE_INTERIOR_LAYERS.has(k) && !showInterior) continue;
     if (HOUSE_EXTERIOR_LAYERS.has(k) && !showHouseExt) continue;
+    gl.uniform1f(loc.uSnowMode, (k === 'peninsula' || k === 'site') ? 6.0 : 0.0);
     drawBuf(worldBufs[k].gl, IDENT);
   }
+  gl.uniform1f(loc.uSnowMode, 0.0);
   if (showHouseExt) {
     for (const d of doors) renderDoor(d, true);
   }
@@ -5168,6 +5715,7 @@ function frame(now) {
   if (Math.hypot(pets[1].x - eye[0], pets[1].z - eye[2]) < cullDist) renderCat(pets[1], true);
   gl.disable(gl.POLYGON_OFFSET_FILL);
   renderDragonFire();
+  renderSnowfall(eye, vp, timeSec, tm);
   gl.depthMask(true);
 
   // Throttled HUD & Minimap updates (~15 Hz)
