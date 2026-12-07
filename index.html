@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v16 — Interaktywna Gra 3D (Projekt PAB 07.12.2026 + Wiatrołap z Przeszkleniem i Łukami)</title>
+<title>Radziejewo 3D v17 — Interaktywna Gra 3D (Regulacja Pory Dnia + Rzeczywiste Słońce wg Pn)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -153,9 +153,70 @@
     font-weight: 900; margin-right: 5px; font-family: monospace;
   }
 
+  /* Compact Adjustable Time-of-Day & Real Sun Bar */
+  #timeBar {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30;
+    padding: 5px 10px 4px; display: flex; flex-direction: column; gap: 3px;
+    min-width: 344px; max-width: calc(100vw - 295px);
+  }
+  .tb-row { display: flex; align-items: center; gap: 6px; }
+  .tb-btn {
+    border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(30, 41, 59, 0.92); color: #e2e8f0;
+    font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; cursor: pointer;
+    line-height: 1.3; transition: background 0.14s, border-color 0.14s;
+  }
+  .tb-btn:hover { background: rgba(56, 189, 248, 0.26); color: #fff; }
+  .tb-btn.playing { background: rgba(234, 179, 8, 0.25); border-color: #facc15; color: #fde047; }
+  #timeClock {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px; font-weight: 800; color: #fde68a; min-width: 56px; text-align: center;
+    white-space: nowrap;
+  }
+  #timeSlider {
+    -webkit-appearance: none; appearance: none; flex: 1; min-width: 110px; height: 6px;
+    border-radius: 99px; outline: none; cursor: pointer;
+    background: linear-gradient(90deg,
+      #0b1530 0%, #172554 15%, #f59e0b 23%, #38bdf8 34%,
+      #7dd3fc 52%, #38bdf8 70%, #f97316 83%, #1e1b4b 91%, #0b1530 100%);
+    border: 1px solid rgba(255,255,255,0.18);
+  }
+  #timeSlider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 13px; height: 13px; border-radius: 50%;
+    background: #fef08a; border: 2px solid #0f172a; box-shadow: 0 0 6px rgba(250,204,21,0.85);
+    cursor: grab;
+  }
+  #timeSlider::-moz-range-thumb {
+    width: 13px; height: 13px; border-radius: 50%;
+    background: #fef08a; border: 2px solid #0f172a; box-shadow: 0 0 6px rgba(250,204,21,0.85);
+    cursor: grab;
+  }
+  #seasonSelect {
+    background: rgba(30, 41, 59, 0.95); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.28);
+    border-radius: 5px; font-size: 9.5px; font-weight: 700; padding: 2px 4px; cursor: pointer;
+    outline: none;
+  }
+  .tb-meta {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 9.5px; color: #94a3b8;
+  }
+  #sunTelemetry {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tb-presets { display: flex; gap: 3px; flex-shrink: 0; }
+  .tb-pre {
+    border: none; background: rgba(51, 65, 85, 0.65); color: #cbd5e1;
+    font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px; cursor: pointer;
+  }
+  .tb-pre:hover { background: rgba(56, 189, 248, 0.3); color: #fff; }
+  @media (max-width: 820px) {
+    #timeBar { top: 44px; left: 10px; transform: none; min-width: 224px; max-width: calc(100vw - 134px); }
+    .tb-presets { display: none; }
+  }
+
   /* Toast Notification */
   #toast {
-    position: fixed; top: 54px; left: 50%; transform: translateX(-50%) translateY(-10px);
+    position: fixed; top: 72px; left: 50%; transform: translateX(-50%) translateY(-10px);
     padding: 7px 14px; font-size: 11.5px; font-weight: 700; color: #f8fafc;
     opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
     border-color: rgba(74, 222, 128, 0.45); background: rgba(15, 23, 42, 0.92);
@@ -234,6 +295,30 @@
     <button id="btnHelp" title="Otwórz / zamknij menu i pomoc (F1 / ?)">? Pomoc</button>
   </div>
 
+  <!-- Adjustable Time-of-Day & Real Astronomical Sun Bar (Pn = North from Project) -->
+  <div id="timeBar" class="panel" title="Regulacja pory dnia i pozycji słońca (Pn z projektu = 45° NE, Radziejewo 53.91°N)">
+    <div class="tb-row">
+      <button id="btnTimePlay" class="tb-btn" title="Animacja ruchu słońca (Włącz/Pauza)">▶</button>
+      <span id="timeClock">☀️ 14:00</span>
+      <input id="timeSlider" type="range" min="0" max="24" step="0.05" value="14.0" aria-label="Pora dnia">
+      <select id="seasonSelect" title="Pora roku (wysokość słońca dla Radziejewa 53.91°N)">
+        <option value="0" selected>Lato (21 VI)</option>
+        <option value="1">Wiosna (21 III)</option>
+        <option value="2">Jesień (23 IX)</option>
+        <option value="3">Zima (21 XII)</option>
+      </select>
+    </div>
+    <div class="tb-meta">
+      <span id="sunTelemetry">Wys. 55° • Az. 213° (Pd-Z) • Pn ↗45°</span>
+      <div class="tb-presets">
+        <button class="tb-pre" data-sunpreset="sunrise" title="Wschód słońca">Wschód</button>
+        <button class="tb-pre" data-sunpreset="noon" title="Górowanie (południe słoneczne)">Południe</button>
+        <button class="tb-pre" data-sunpreset="sunset" title="Zachód słońca">Zachód</button>
+        <button class="tb-pre" data-sunpreset="night" title="Noc (księżyc i gwiazdy)">Noc</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Compact Menu & Help Drawer (hidden by default, opens only after clicking Help) -->
   <div id="helpMenu" class="panel">
     <div class="hm-head">
@@ -278,7 +363,7 @@
       <h4>Tesla Model X</h4>
       <div><kbd>W</kbd><kbd>S</kbd> gaz/wstecz • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> Plaid</div>
       <div><kbd>Spacja</kbd> ręczny • <kbd>X</kbd> skrzydła • <kbd>G</kbd> brama • <kbd>C</kbd> kamera</div>
-      <div><kbd>T</kbd> pora dnia • <kbd>Q</kbd> jakość FPS • <kbd>P</kbd> miejsca • <kbd>H</kbd> HUD</div>
+      <div><kbd>T</kbd>/<kbd>[</kbd><kbd>]</kbd> pora dnia • <kbd>Q</kbd> jakość • <kbd>P</kbd> miejsca • <kbd>H</kbd> HUD</div>
     </div>
   </div>
 
@@ -632,6 +717,7 @@ const skyFsSrc = `
   uniform float uTanHalfFov;
   uniform float uAspect;
   uniform vec3 uSunDir;
+  uniform vec3 uMoonDir;
   uniform vec3 uZenithCol;
   uniform vec3 uHorizonCol;
   uniform vec3 uSunDiskCol;
@@ -651,48 +737,53 @@ const skyFsSrc = `
       uCamUp * (vNdc.y * uTanHalfFov)
     );
     float h = clamp(dir.y, 0.0, 1.0);
-    // Smooth Rayleigh sky gradient from warm sunlit horizon to rich azure zenith
+    // Smooth Rayleigh sky gradient from sunlit horizon to azure/indigo zenith
     vec3 col = mix(uHorizonCol, uZenithCol, pow(h, 0.52));
 
-    // Slight warm horizon haze band right near y = 0
+    // Slight atmospheric horizon haze band right near y = 0
     float horBand = exp(-abs(dir.y) * 9.0);
     col = mix(col, uHorizonCol * 1.05, horBand * 0.35);
 
-    // Shining Sun (Day/Sunset) or Luminous Moon (Evening)
+    // Directional solar glow + blazing disc (smoothly fades as sun dips below horizon)
     float sDot = max(dot(dir, uSunDir), 0.0);
-    if (uIsNight < 0.5) {
+    float sunGlowVis = smoothstep(-0.16, 0.06, uSunDir.y);
+    float sunDiscVis = smoothstep(-0.025, 0.015, uSunDir.y) * smoothstep(-0.01, 0.015, dir.y);
+    if (sunGlowVis > 0.005) {
       // Broad golden atmospheric Mie scatter around sun
-      col += uSunDiskCol * pow(sDot, 5.0) * 0.24;
+      col += uSunDiskCol * pow(sDot, 5.0) * 0.26 * sunGlowVis;
       // Intense inner solar corona
-      col += uSunDiskCol * pow(sDot, 48.0) * 0.65;
-      col += vec3(1.0, 0.98, 0.90) * pow(sDot, 360.0) * 1.25;
+      col += uSunDiskCol * pow(sDot, 48.0) * 0.65 * sunGlowVis;
+      col += vec3(1.0, 0.98, 0.90) * pow(sDot, 360.0) * 1.25 * sunDiscVis;
       // Crisp blazing sun disc
-      float disk = smoothstep(0.9986, 0.99945, sDot);
+      float disk = smoothstep(0.9986, 0.99945, sDot) * sunDiscVis;
       col = mix(col, vec3(1.0, 0.99, 0.93), disk);
 
-      // Subtle shimmering solar rays around the sun
-      if (sDot > 0.82) {
-        vec3 sUp = normalize(vec3(0.0, 1.0, 0.0) - uSunDir * uSunDir.y);
+      // Subtle shimmering solar rays around the visible sun
+      if (sDot > 0.82 && sunDiscVis > 0.05) {
+        vec3 sUp = normalize(vec3(0.0, 1.0, 0.0) - uSunDir * uSunDir.y + vec3(0.0001, 0.0, 0.0));
         vec3 sRight = cross(uSunDir, sUp);
         vec2 rel = vec2(dot(dir - uSunDir, sRight), dot(dir - uSunDir, sUp));
         float ang = atan(rel.y, rel.x);
         float rays = 0.5 + 0.5 * sin(ang * 10.0 + uTime * 0.25) * cos(ang * 6.0 - uTime * 0.18);
-        col += uSunDiskCol * pow(sDot, 22.0) * rays * 0.22;
+        col += uSunDiskCol * pow(sDot, 22.0) * rays * 0.22 * sunDiscVis;
       }
-    } else {
-      // Twinkling stars high in the evening sky
+    }
+
+    // Smoothly emerging stars & luminous Moon during twilight/night
+    if (uIsNight > 0.02) {
       if (dir.y > 0.05) {
         vec2 sUv = floor(vec2(atan(dir.z, dir.x) * 42.0, asin(clamp(dir.y, -1.0, 1.0)) * 42.0));
         float rnd = hash21(sUv);
         if (rnd > 0.986) {
           float tw = 0.6 + 0.4 * sin(uTime * (2.0 + rnd * 4.0) + rnd * 50.0);
-          col += vec3(0.85, 0.92, 1.0) * tw * smoothstep(0.05, 0.35, dir.y) * 0.75;
+          col += vec3(0.85, 0.92, 1.0) * tw * smoothstep(0.05, 0.35, dir.y) * 0.78 * uIsNight;
         }
       }
-      // Serene glowing Moon + silver halo
-      col += vec3(0.42, 0.54, 0.78) * pow(sDot, 16.0) * 0.28;
-      col += vec3(0.75, 0.84, 0.96) * pow(sDot, 220.0) * 0.65;
-      float mDisk = smoothstep(0.9990, 0.99955, sDot);
+      float mDot = max(dot(dir, uMoonDir), 0.0);
+      float mVis = uIsNight * smoothstep(-0.02, 0.04, uMoonDir.y) * smoothstep(-0.01, 0.02, dir.y);
+      col += vec3(0.42, 0.54, 0.78) * pow(mDot, 16.0) * 0.28 * mVis;
+      col += vec3(0.75, 0.84, 0.96) * pow(mDot, 220.0) * 0.65 * mVis;
+      float mDisk = smoothstep(0.9990, 0.99955, mDot) * mVis;
       col = mix(col, vec3(0.95, 0.97, 1.0), mDisk);
     }
 
@@ -769,6 +860,7 @@ const skyLoc = {
   uTanHalfFov: gl.getUniformLocation(skyProg, 'uTanHalfFov'),
   uAspect: gl.getUniformLocation(skyProg, 'uAspect'),
   uSunDir: gl.getUniformLocation(skyProg, 'uSunDir'),
+  uMoonDir: gl.getUniformLocation(skyProg, 'uMoonDir'),
   uZenithCol: gl.getUniformLocation(skyProg, 'uZenithCol'),
   uHorizonCol: gl.getUniformLocation(skyProg, 'uHorizonCol'),
   uSunDiskCol: gl.getUniformLocation(skyProg, 'uSunDiskCol'),
@@ -1231,8 +1323,9 @@ function areLightsDisabled() {
 
 function getIndoorLightStrength() {
   if (areLightsDisabled()) return 0.0;
-  if (indoorLightMode === 1) return timeIdx === 2 ? 1.40 : (timeIdx === 1 ? 1.18 : 0.92);
-  return timeIdx === 2 ? 1.40 : (timeIdx === 1 ? 1.08 : 0.45);
+  const tm = getCurrentTimeState();
+  if (indoorLightMode === 1) return tm.indoorOn;
+  return tm.indoorAuto;
 }
 
 function syncLightsUI() {
@@ -1281,7 +1374,7 @@ function uploadActiveHouseLights(refX, refY, refZ) {
     const o = i * 4;
     if (i < ranked.length) {
       const l = ranked[i].l;
-      const grpMult = (l.group === 1 && indoorLightMode === 0 && timeIdx === 0) ? 0.15 : 1.0;
+      const grpMult = (l.group === 1 && indoorLightMode === 0) ? getCurrentTimeState().extLightMult : 1.0;
       lightPosArr[o]   = l.x;
       lightPosArr[o+1] = l.y;
       lightPosArr[o+2] = l.z;
@@ -1607,57 +1700,235 @@ function playCatMeow(purr = false) {
 }
 
 // ===================== TIME OF DAY PRESETS =====================
-const TIMES = [
-  {
-    name: 'Dzień',
-    sky: [0.46, 0.72, 0.96],
-    zenith: [0.16, 0.45, 0.86],
-    horizon: [0.74, 0.87, 0.98],
-    sunDisk: [1.00, 0.93, 0.76],
-    cloudTint: [1.00, 0.99, 0.97],
-    cloudEm: [0.14, 0.14, 0.15],
-    fog: [0.74, 0.87, 0.98],
-    sunDir: [-0.46, 0.74, 0.49],
-    sunCol: [1.10, 1.04, 0.93],
-    ambCol: [0.54, 0.62, 0.75],
-    shadowStrength: 0.62,
-    isNight: 0.0,
-    headlight: 0,
-  },
-  {
-    name: 'Zachód',
-    sky: [0.85, 0.50, 0.34],
-    zenith: [0.22, 0.25, 0.50],
-    horizon: [0.98, 0.60, 0.35],
-    sunDisk: [1.00, 0.68, 0.32],
-    cloudTint: [1.00, 0.74, 0.56],
-    cloudEm: [0.22, 0.10, 0.05],
-    fog: [0.96, 0.60, 0.36],
-    sunDir: [-0.88, 0.24, 0.41],
-    sunCol: [1.24, 0.70, 0.36],
-    ambCol: [0.46, 0.39, 0.52],
-    shadowStrength: 0.68,
-    isNight: 0.0,
-    headlight: 1,
-  },
-  {
-    name: 'Wieczór',
-    sky: [0.06, 0.10, 0.20],
-    zenith: [0.03, 0.05, 0.14],
-    horizon: [0.11, 0.16, 0.28],
-    sunDisk: [0.76, 0.84, 0.98],
-    cloudTint: [0.26, 0.32, 0.46],
-    cloudEm: [0.03, 0.04, 0.07],
-    fog: [0.11, 0.16, 0.28],
-    sunDir: [0.30, 0.55, -0.78],
-    sunCol: [0.34, 0.42, 0.62],
-    ambCol: [0.20, 0.26, 0.38],
-    shadowStrength: 0.38,
-    isNight: 1.0,
-    headlight: 1,
-  },
+// ===================== REAL ASTRONOMICAL SUN & TIME-OF-DAY ENGINE =====================
+// Project location: Radziejewo, dz. 254/102 (PL-2000 -> WGS84: 53.909°N, 18.400°E)
+// Project North (Pn arrow on floor plan + PZT geodetic calibration):
+//   Model -Z (front/road facade) = Azimuth 314.78° (NW)
+//   Model +X (right/east facade) = Azimuth  44.78° (NE)
+//   True North (Pn, Az 0°) points 45.22° clockwise from -Z toward +X: (+0.710, 0, -0.704)
+const SITE_LAT_DEG = 53.909;
+const SITE_LON_DEG = 18.400;
+const PROJECT_NORTH_CW_RAD = 45.22 * Math.PI / 180.0;
+
+const SEASONS = [
+  { name: 'Lato (21 VI)',    short: 'Lato',   doy: 172, tz: 2 },
+  { name: 'Wiosna (21 III)', short: 'Wiosna', doy: 80,  tz: 1 },
+  { name: 'Jesień (23 IX)',  short: 'Jesień', doy: 266, tz: 2 },
+  { name: 'Zima (21 XII)',   short: 'Zima',   doy: 355, tz: 1 },
 ];
-let timeIdx = 0;
+
+let timeOfDay = 14.0;      // hours [0..24), default 14:00 sunny afternoon
+let seasonIdx = 0;         // default Summer solstice (21 VI)
+let timePlaying = false;   // timelapse play/pause
+let timePresetCycle = 1;   // for T key preset cycle
+
+function mix3(a, b, t) {
+  return [a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, a[2] + (b[2]-a[2])*t];
+}
+function smoothstepJS(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+// Compute exact NOAA/Spencer astronomical sun altitude & azimuth (radians)
+function computeSunAngles(hour, doy, tz) {
+  const latR = SITE_LAT_DEG * Math.PI / 180.0;
+  const gamma = (2.0 * Math.PI / 365.0) * (doy - 1 + (hour - 12.0) / 24.0);
+  const eot = 229.18 * (
+    0.000075
+    + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma)
+    - 0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma)
+  );
+  const decl = 0.006918
+    - 0.399912 * Math.cos(gamma) + 0.070257 * Math.sin(gamma)
+    - 0.006758 * Math.cos(2 * gamma) + 0.000907 * Math.sin(2 * gamma)
+    - 0.002697 * Math.cos(3 * gamma) + 0.001480 * Math.sin(3 * gamma);
+  const tst = hour * 60.0 + eot + 4.0 * SITE_LON_DEG - 60.0 * tz;
+  const ha = ((tst / 4.0) - 180.0) * Math.PI / 180.0;
+  const sinAlt = Math.sin(latR) * Math.sin(decl) + Math.cos(latR) * Math.cos(decl) * Math.cos(ha);
+  const alt = Math.asin(Math.max(-1.0, Math.min(1.0, sinAlt)));
+  const azSin = -Math.cos(decl) * Math.sin(ha);
+  const azCos = Math.sin(decl) * Math.cos(latR) - Math.cos(decl) * Math.sin(latR) * Math.cos(ha);
+  let az = Math.atan2(azSin, azCos);
+  if (az < 0) az += 2.0 * Math.PI;
+  return { alt, az };
+}
+
+// Convert astronomical (az clockwise from True North Pn, alt above horizon) -> 3D world vector
+function azAltToWorld(az, alt) {
+  const phi = az + PROJECT_NORTH_CW_RAD;
+  const ca = Math.cos(alt);
+  return [ca * Math.sin(phi), Math.sin(alt), -ca * Math.cos(phi)];
+}
+
+function getSeasonSunEvents(sIdx) {
+  const s = SEASONS[sIdx];
+  let sunrise = 6.0, sunset = 18.0, noon = 12.5, maxAlt = -9;
+  let prevAlt = computeSunAngles(0, s.doy, s.tz).alt;
+  for (let m = 4; m < 1440; m += 4) {
+    const h = m / 60.0;
+    const { alt } = computeSunAngles(h, s.doy, s.tz);
+    if (alt > maxAlt) { maxAlt = alt; noon = h; }
+    if (prevAlt <= 0 && alt > 0) sunrise = h;
+    if (prevAlt >= 0 && alt < 0) sunset = h;
+    prevAlt = alt;
+  }
+  return { sunrise, noon, sunset, night: (sunset + 2.2) % 24.0 };
+}
+
+function azToPolishCompass(azDeg) {
+  const dirs = ['Pn', 'Pn-W', 'Ws', 'Pd-W', 'Pd', 'Pd-Z', 'Za', 'Pn-Z'];
+  return dirs[Math.round(((azDeg % 360) + 360) % 360 / 45) % 8];
+}
+
+function formatHourHHMM(h) {
+  const w = ((h % 24) + 24) % 24;
+  let hh = Math.floor(w);
+  let mm = Math.round((w - hh) * 60);
+  if (mm >= 60) { mm = 0; hh = (hh + 1) % 24; }
+  return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+}
+
+const PAL_NIGHT = {
+  sky: [0.05, 0.08, 0.17], zenith: [0.025, 0.045, 0.13], horizon: [0.10, 0.15, 0.27],
+  sunDisk: [0.76, 0.84, 0.98], cloudTint: [0.24, 0.30, 0.44], cloudEm: [0.03, 0.04, 0.07],
+  fog: [0.10, 0.15, 0.27], sunCol: [0.34, 0.42, 0.62], ambCol: [0.20, 0.26, 0.38],
+};
+const PAL_TWILIGHT = {
+  sky: [0.26, 0.22, 0.36], zenith: [0.11, 0.13, 0.30], horizon: [0.72, 0.36, 0.28],
+  sunDisk: [1.00, 0.48, 0.22], cloudTint: [0.72, 0.46, 0.44], cloudEm: [0.11, 0.05, 0.04],
+  fog: [0.54, 0.32, 0.30], sunCol: [0.82, 0.45, 0.28], ambCol: [0.32, 0.29, 0.44],
+};
+const PAL_GOLDEN = {
+  sky: [0.80, 0.52, 0.36], zenith: [0.22, 0.30, 0.56], horizon: [0.98, 0.62, 0.36],
+  sunDisk: [1.00, 0.72, 0.36], cloudTint: [1.00, 0.78, 0.58], cloudEm: [0.22, 0.11, 0.05],
+  fog: [0.95, 0.64, 0.40], sunCol: [1.22, 0.74, 0.39], ambCol: [0.47, 0.42, 0.55],
+};
+const PAL_DAY = {
+  sky: [0.46, 0.72, 0.96], zenith: [0.16, 0.45, 0.86], horizon: [0.74, 0.87, 0.98],
+  sunDisk: [1.00, 0.94, 0.78], cloudTint: [1.00, 0.99, 0.97], cloudEm: [0.14, 0.14, 0.15],
+  fog: [0.74, 0.87, 0.98], sunCol: [1.12, 1.05, 0.94], ambCol: [0.54, 0.62, 0.75],
+};
+
+function blendPalette(pA, pB, t) {
+  return {
+    sky: mix3(pA.sky, pB.sky, t),
+    zenith: mix3(pA.zenith, pB.zenith, t),
+    horizon: mix3(pA.horizon, pB.horizon, t),
+    sunDisk: mix3(pA.sunDisk, pB.sunDisk, t),
+    cloudTint: mix3(pA.cloudTint, pB.cloudTint, t),
+    cloudEm: mix3(pA.cloudEm, pB.cloudEm, t),
+    fog: mix3(pA.fog, pB.fog, t),
+    sunCol: mix3(pA.sunCol, pB.sunCol, t),
+    ambCol: mix3(pA.ambCol, pB.ambCol, t),
+  };
+}
+
+let _cachedTimeKey = '';
+let _cachedTimeState = null;
+
+function getCurrentTimeState() {
+  const key = seasonIdx + ':' + Math.round(timeOfDay * 600);
+  if (_cachedTimeState && _cachedTimeKey === key) return _cachedTimeState;
+  _cachedTimeKey = key;
+
+  const s = SEASONS[seasonIdx];
+  const { alt, az } = computeSunAngles(timeOfDay, s.doy, s.tz);
+  const altDeg = alt * 180.0 / Math.PI;
+  const azDeg = az * 180.0 / Math.PI;
+
+  const sunSkyDir = azAltToWorld(az, alt);
+  // Moon positioned opposite the sun across the southern sky at night (~38° elevation)
+  const moonAz = (az + Math.PI) % (2.0 * Math.PI);
+  const moonAlt = 38.0 * Math.PI / 180.0;
+  const moonDir = azAltToWorld(moonAz, moonAlt);
+
+  // Smooth atmospheric palette by solar elevation angle
+  let pal;
+  if (altDeg <= -9.0) {
+    pal = PAL_NIGHT;
+  } else if (altDeg < -2.0) {
+    pal = blendPalette(PAL_NIGHT, PAL_TWILIGHT, smoothstepJS(-9.0, -2.0, altDeg));
+  } else if (altDeg < 6.0) {
+    pal = blendPalette(PAL_TWILIGHT, PAL_GOLDEN, smoothstepJS(-2.0, 6.0, altDeg));
+  } else if (altDeg < 22.0) {
+    pal = blendPalette(PAL_GOLDEN, PAL_DAY, smoothstepJS(6.0, 22.0, altDeg));
+  } else {
+    pal = PAL_DAY;
+  }
+
+  const isNight = smoothstepJS(-1.5, -8.5, altDeg);
+  const headlight = altDeg < 4.5 ? 1 : 0;
+
+  // Directional light + shadow vector:
+  // Daytime/golden hour uses real sun azimuth & altitude (clamped >= 7.5° for clean shadow map projection);
+  // At night switches smoothly to moonDir with softer moonlight shadows!
+  let sunDir, shadowStrength;
+  if (isNight < 0.55) {
+    const safeAlt = Math.max(7.5 * Math.PI / 180.0, alt);
+    sunDir = azAltToWorld(az, safeAlt);
+    const dayShadow = 0.62 + 0.08 * (1.0 - smoothstepJS(5.0, 28.0, altDeg));
+    shadowStrength = dayShadow * smoothstepJS(-2.5, 4.5, altDeg);
+  } else {
+    sunDir = moonDir;
+    shadowStrength = 0.36 * smoothstepJS(0.55, 0.92, isNight);
+  }
+
+  // Smooth indoor & exterior house lighting strength
+  const duskMix = smoothstepJS(14.0, -5.0, altDeg);
+  const indoorAuto = 0.42 + 0.98 * duskMix;
+  const indoorOn   = 0.90 + 0.50 * duskMix;
+  const extLightMult = 0.15 + 0.85 * smoothstepJS(9.0, 1.0, altDeg);
+
+  let phaseName = 'Dzień', icon = '☀️';
+  if (altDeg < -7.0) { phaseName = 'Noc'; icon = '🌙'; }
+  else if (altDeg < 6.0) {
+    phaseName = (timeOfDay < 12.5) ? 'Świt' : 'Zachód';
+    icon = (timeOfDay < 12.5) ? '🌅' : '🌇';
+  }
+
+  _cachedTimeState = {
+    name: `${phaseName} ${formatHourHHMM(timeOfDay)}`,
+    phaseName, icon, altDeg, azDeg,
+    sky: pal.sky, zenith: pal.zenith, horizon: pal.horizon,
+    sunDisk: pal.sunDisk, cloudTint: pal.cloudTint, cloudEm: pal.cloudEm,
+    fog: pal.fog, sunCol: pal.sunCol, ambCol: pal.ambCol,
+    sunDir, sunSkyDir, moonDir,
+    shadowStrength, isNight, headlight,
+    indoorAuto, indoorOn, extLightMult,
+  };
+  return _cachedTimeState;
+}
+
+function syncTimeUI() {
+  const tm = getCurrentTimeState();
+  const hhmm = formatHourHHMM(timeOfDay);
+  const clk = document.getElementById('timeClock');
+  if (clk) clk.textContent = `${tm.icon} ${hhmm}`;
+  const sld = document.getElementById('timeSlider');
+  if (sld && document.activeElement !== sld) sld.value = timeOfDay.toFixed(2);
+  const tel = document.getElementById('sunTelemetry');
+  if (tel) {
+    const dirTxt = azToPolishCompass(tm.azDeg);
+    const altTxt = tm.altDeg >= 0 ? `+${Math.round(tm.altDeg)}°` : `${Math.round(tm.altDeg)}°`;
+    tel.textContent = `Słońce: ${altTxt} • Az. ${Math.round(tm.azDeg)}° (${dirTxt}) • Pn ↗45°`;
+  }
+  const badge = document.getElementById('timeBadge');
+  if (badge) badge.textContent = `${tm.phaseName} ${hhmm}`;
+  const pb = document.getElementById('btnTimePlay');
+  if (pb) {
+    pb.textContent = timePlaying ? '⏸' : '▶';
+    pb.classList.toggle('playing', timePlaying);
+  }
+}
+
+function setTimeOfDay(h, toastMsg) {
+  timeOfDay = ((h % 24) + 24) % 24;
+  _cachedTimeKey = '';
+  window._cachedLightVP = null;
+  syncTimeUI();
+  if (toastMsg) showToast(toastMsg);
+}
 
 // ===================== GAME STATE =====================
 let started = true;
@@ -1772,6 +2043,8 @@ window.addEventListener('keydown', e => {
   else if (e.code === 'KeyX') toggleFalconWings();
   else if (e.code === 'KeyC' && mode === 'drive') cycleCarCam();
   else if (e.code === 'KeyT') cycleTimeOfDay();
+  else if (e.code === 'BracketLeft') { timePlaying = false; setTimeOfDay(timeOfDay - 0.5, `🕒 ${formatHourHHMM(timeOfDay - 0.5)}`); }
+  else if (e.code === 'BracketRight') { timePlaying = false; setTimeOfDay(timeOfDay + 0.5, `🕒 ${formatHourHHMM(timeOfDay + 0.5)}`); }
   else if (e.code === 'KeyL') cycleIndoorLights();
   else if (e.code === 'KeyQ') cycleQualityMode();
   else if (e.code === 'KeyM') toggleAudio();
@@ -2043,11 +2316,61 @@ function cycleCarCam() {
   showToast(`🎥 Kamera: ${names[car.camMode]}`);
 }
 
-function cycleTimeOfDay() {
-  timeIdx = (timeIdx + 1) % TIMES.length;
-  document.getElementById('timeBadge').textContent = TIMES[timeIdx].name;
-  showToast(`🌤️ Pora dnia: ${TIMES[timeIdx].name}`);
+function jumpSunPreset(preset) {
+  const ev = getSeasonSunEvents(seasonIdx);
+  if (preset === 'sunrise') {
+    setTimeOfDay(ev.sunrise + 0.35, `🌅 Wschód słońca (${formatHourHHMM(ev.sunrise + 0.35)})`);
+  } else if (preset === 'noon') {
+    setTimeOfDay(ev.noon, `☀️ Południe słoneczne (${formatHourHHMM(ev.noon)})`);
+  } else if (preset === 'sunset') {
+    setTimeOfDay(ev.sunset - 0.35, `🌇 Zachód słońca (${formatHourHHMM(ev.sunset - 0.35)})`);
+  } else {
+    setTimeOfDay(ev.night, `🌙 Noc (${formatHourHHMM(ev.night)})`);
+  }
 }
+
+function cycleTimeOfDay() {
+  const order = ['sunrise', 'noon', 'sunset', 'night'];
+  timePresetCycle = (timePresetCycle + 1) % order.length;
+  jumpSunPreset(order[timePresetCycle]);
+}
+
+// Wire adjustable Time-of-Day bar controls (prevent pointer lock / camera drag)
+(function initTimeBarUI() {
+  const bar = document.getElementById('timeBar');
+  if (!bar) return;
+  ['mousedown', 'pointerdown', 'touchstart', 'wheel'].forEach(ev => {
+    bar.addEventListener(ev, e => e.stopPropagation());
+  });
+  const sld = document.getElementById('timeSlider');
+  sld.addEventListener('input', () => {
+    timePlaying = false;
+    setTimeOfDay(parseFloat(sld.value));
+  });
+  document.getElementById('btnTimePlay').addEventListener('click', () => {
+    initAudio();
+    timePlaying = !timePlaying;
+    syncTimeUI();
+    showToast(timePlaying ? '⏱️ Animacja ruchu słońca: WŁ' : '⏸️ Animacja ruchu słońca: PAUZA');
+  });
+  document.getElementById('seasonSelect').addEventListener('change', e => {
+    seasonIdx = parseInt(e.target.value, 10) || 0;
+    _cachedTimeKey = '';
+    window._cachedLightVP = null;
+    syncTimeUI();
+    const s = SEASONS[seasonIdx];
+    const ev = getSeasonSunEvents(seasonIdx);
+    showToast(`📅 ${s.name} — wsch. ${formatHourHHMM(ev.sunrise)}, zach. ${formatHourHHMM(ev.sunset)}`);
+  });
+  bar.querySelectorAll('.tb-pre').forEach(btn => {
+    btn.addEventListener('click', () => {
+      initAudio();
+      timePlaying = false;
+      jumpSunPreset(btn.dataset.sunpreset);
+    });
+  });
+  syncTimeUI();
+})();
 
 function toggleAudio() {
   audioEnabled = !audioEnabled;
@@ -2646,10 +2969,47 @@ function drawMinimap() {
     mmCtx.restore();
   }
 
-  // Compass N label
-  mmCtx.fillStyle = 'rgba(255,255,255,0.75)';
-  mmCtx.font = 'bold 10px sans-serif';
-  mmCtx.fillText('N', W - 14, 13);
+  // True Project North (Pn = 45.22° CW from top/-Z) compass rose + live Sun azimuth ray
+  const tmNow = getCurrentTimeState();
+  const cX = W - 22, cY = 22, cR = 14;
+  mmCtx.save();
+  mmCtx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  mmCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  mmCtx.lineWidth = 1.0;
+  mmCtx.beginPath();
+  mmCtx.arc(cX, cY, cR, 0, Math.PI * 2);
+  mmCtx.fill(); mmCtx.stroke();
+
+  // North arrow pointing along (+sin 45.22°, -cos 45.22°) = up-right (matching project Pn!)
+  const nx = Math.sin(PROJECT_NORTH_CW_RAD), ny = -Math.cos(PROJECT_NORTH_CW_RAD);
+  const pxN = -ny, pyN = nx;
+  mmCtx.fillStyle = '#ef4444';
+  mmCtx.beginPath();
+  mmCtx.moveTo(cX + nx * (cR - 2), cY + ny * (cR - 2));
+  mmCtx.lineTo(cX + pxN * 3.0, cY + pyN * 3.0);
+  mmCtx.lineTo(cX - pxN * 3.0, cY - pyN * 3.0);
+  mmCtx.closePath(); mmCtx.fill();
+  mmCtx.fillStyle = 'rgba(226, 232, 240, 0.65)';
+  mmCtx.beginPath();
+  mmCtx.moveTo(cX - nx * (cR - 4), cY - ny * (cR - 4));
+  mmCtx.lineTo(cX + pxN * 2.5, cY + pyN * 2.5);
+  mmCtx.lineTo(cX - pxN * 2.5, cY - pyN * 2.5);
+  mmCtx.closePath(); mmCtx.fill();
+
+  // Live Sun orb on compass ring (or silver Moon orb at night)
+  const dirVec = tmNow.altDeg >= -2.0 ? tmNow.sunSkyDir : tmNow.moonDir;
+  const hl = Math.hypot(dirVec[0], dirVec[2]) || 1;
+  const sx = dirVec[0] / hl, sy = dirVec[2] / hl;
+  mmCtx.fillStyle = tmNow.altDeg >= -2.0 ? '#facc15' : '#93c5fd';
+  mmCtx.beginPath();
+  mmCtx.arc(cX + sx * (cR - 1.5), cY + sy * (cR - 1.5), 3.0, 0, Math.PI * 2);
+  mmCtx.fill();
+
+  // Pn label near north-east tip
+  mmCtx.fillStyle = '#fca5a5';
+  mmCtx.font = 'bold 8.5px sans-serif';
+  mmCtx.fillText('Pn', cX - 24, cY - 7);
+  mmCtx.restore();
 }
 
 // ===================== RENDERING =====================
@@ -2705,7 +3065,7 @@ function renderTesla(passGlass) {
   if (!passGlass) {
     drawBuf(teslaBuf.body, mCar);
     // Glowing brake lights when braking or reversing or evening
-    const brGlow = car.braking ? 0.55 : ((!autoLightsOff && TIMES[timeIdx].headlight) ? 0.16 : 0.0);
+    const brGlow = car.braking ? 0.55 : ((!autoLightsOff && getCurrentTimeState().headlight) ? 0.16 : 0.0);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1.5, -2.0);
     drawBuf(teslaBuf.brakes, mCar, brGlow, 0.0, 0.0);
@@ -3168,7 +3528,7 @@ function renderDragon(dr, passGlass, camX = 0, camZ = 0, maxDist = 280.0) {
     const mHead = mat4Mul(mN2, mat4Mul(mat4T(0, 0.08, 0.98), mat4RX(0.05 - dr.jawAmt * 0.14)));
     drawBuf(dragonBuf.head, mHead, 0, 0, 0, tR, tG, tB);
     // Luminous golden eyes (stronger glow at dusk/evening!)
-    const eyeGlow = TIMES[timeIdx].headlight ? 0.85 : 0.35;
+    const eyeGlow = getCurrentTimeState().headlight ? 0.85 : 0.35;
     drawBuf(dragonBuf.eyes, mHead, eyeGlow, eyeGlow * 0.72, 0.08, 1, 1, 1);
 
     const mJaw = mat4Mul(mHead, mat4Mul(mat4T(0, -0.08, 0.15), mat4RX(0.06 + dr.jawAmt * 0.56)));
@@ -3579,7 +3939,7 @@ function updateClouds(dt) {
 }
 
 function renderSkyDome(eye, ctr, fov, asp, timeSec) {
-  const tm = TIMES[timeIdx];
+  const tm = getCurrentTimeState();
   // Compute orthonormal camera basis matching mat4LookAt
   let fx = ctr[0] - eye[0], fy = ctr[1] - eye[1], fz = ctr[2] - eye[2];
   let fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
@@ -3591,7 +3951,8 @@ function renderSkyDome(eye, ctr, fov, asp, timeSec) {
   let uy = rz * fx - rx * fz;
   let uz = rx * fy - ry * fx;
 
-  const sl = Math.hypot(...tm.sunDir);
+  const sl = Math.hypot(...tm.sunSkyDir) || 1;
+  const ml = Math.hypot(...tm.moonDir) || 1;
   if (loc.aPos >= 0 && loc.aPos !== skyLoc.aQuad) gl.disableVertexAttribArray(loc.aPos);
   if (loc.aNor >= 0 && loc.aNor !== skyLoc.aQuad) gl.disableVertexAttribArray(loc.aNor);
   if (loc.aCol >= 0 && loc.aCol !== skyLoc.aQuad) gl.disableVertexAttribArray(loc.aCol);
@@ -3605,7 +3966,8 @@ function renderSkyDome(eye, ctr, fov, asp, timeSec) {
   gl.uniform3f(skyLoc.uCamUp, ux, uy, uz);
   gl.uniform1f(skyLoc.uTanHalfFov, Math.tan(fov * 0.5));
   gl.uniform1f(skyLoc.uAspect, asp);
-  gl.uniform3f(skyLoc.uSunDir, tm.sunDir[0]/sl, tm.sunDir[1]/sl, tm.sunDir[2]/sl);
+  gl.uniform3f(skyLoc.uSunDir, tm.sunSkyDir[0]/sl, tm.sunSkyDir[1]/sl, tm.sunSkyDir[2]/sl);
+  gl.uniform3f(skyLoc.uMoonDir, tm.moonDir[0]/ml, tm.moonDir[1]/ml, tm.moonDir[2]/ml);
   gl.uniform3f(skyLoc.uZenithCol, tm.zenith[0], tm.zenith[1], tm.zenith[2]);
   gl.uniform3f(skyLoc.uHorizonCol, tm.horizon[0], tm.horizon[1], tm.horizon[2]);
   gl.uniform3f(skyLoc.uSunDiskCol, tm.sunDisk[0], tm.sunDisk[1], tm.sunDisk[2]);
@@ -3621,7 +3983,7 @@ function renderSkyDome(eye, ctr, fov, asp, timeSec) {
 }
 
 function renderClouds(camX, camZ, vpClouds) {
-  const tm = TIMES[timeIdx];
+  const tm = getCurrentTimeState();
   const maxCloudDist = 520.0;
   const maxCloudD2 = maxCloudDist * maxCloudDist;
   for (let i = 0; i < 16; i++) _f32VP[i] = vpClouds[i];
@@ -4652,8 +5014,16 @@ function frame(now) {
     }
   }
 
+  // Advance smooth timelapse if playing
+  if (timePlaying) {
+    timeOfDay = (timeOfDay + dt * 1.15) % 24.0;
+    _cachedTimeKey = '';
+    window._cachedLightVP = null;
+    if (hudTick % 3 === 0) syncTimeUI();
+  }
+
   // Render WebGL Scene (Shadow Pass + Atmospheric Sun/Sky + Clouds + Scene)
-  const tm = TIMES[timeIdx];
+  const tm = getCurrentTimeState();
   const timeSec = now * 0.001;
   const focusX = mode === 'drive' ? car.x : player.x;
   const focusY = mode === 'drive' ? car.y : player.y;
