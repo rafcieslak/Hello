@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v31 — Interaktywna Gra 3D (Tesla Model X Plaid + Czarne Audi A4 Avant B8 w Garażu)</title>
+<title>Radziejewo 3D v32 — Interaktywna Gra 3D (Tesla Model X Plaid + Czarne Audi A4 Avant B8 w Garażu)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -120,14 +120,34 @@
   }
 
   /* Top-Right Compact Minimap & Quests */
-  #topRight { position: fixed; top: 10px; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-  #minimapWrap { padding: 4px; position: relative; }
-  #minimap { display: block; width: 124px; height: 124px; border-radius: 7px; background: #0c2238; }
+  #topRight { position: fixed; top: 10px; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; z-index: 35; pointer-events: auto; }
+  #minimapWrap { padding: 4px; position: relative; transition: all 0.18s ease; }
+  #minimapWrap.collapsed { display: none; }
+  #minimap { display: block; width: 124px; height: 124px; border-radius: 7px; background: #0c2238; transition: width 0.18s ease, height 0.18s ease; cursor: pointer; }
+  #minimapWrap.expanded #minimap { width: min(380px, 76vw, 66vh); height: min(380px, 76vw, 66vh); }
+  #minimapBtns {
+    position: absolute; top: 7px; left: 7px; display: flex; gap: 3px; z-index: 2;
+  }
+  .mm-btn {
+    font-size: 10px; font-weight: 800; line-height: 1;
+    background: rgba(15,23,42,0.86); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.38);
+    border-radius: 4px; padding: 2px 5px; cursor: pointer; pointer-events: auto;
+    transition: background 0.14s, color 0.14s, border-color 0.14s;
+  }
+  .mm-btn:hover { background: rgba(56,189,248,0.34); color: #fff; border-color: #38bdf8; }
   #minimapZoom {
     position: absolute; bottom: 7px; right: 7px; font-size: 9px; font-weight: 700;
     background: rgba(15,23,42,0.85); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.3);
-    border-radius: 4px; padding: 1px 4px; cursor: pointer; pointer-events: auto;
+    border-radius: 4px; padding: 1px 5px; cursor: pointer; pointer-events: auto;
   }
+  #minimapZoom:hover { background: rgba(56,189,248,0.34); color: #fff; border-color: #38bdf8; }
+  #minimapRestore {
+    display: none; padding: 5px 10px; font-size: 11px; font-weight: 800; color: #e2e8f0;
+    cursor: pointer; pointer-events: auto; border: 1px solid rgba(148,163,184,0.35);
+    transition: background 0.14s, border-color 0.14s;
+  }
+  #minimapRestore.show { display: inline-flex; align-items: center; gap: 4px; }
+  #minimapRestore:hover { background: rgba(56,189,248,0.28); color: #fff; border-color: #38bdf8; }
 
   /* Crosshair (FPP) */
   #crosshair {
@@ -155,7 +175,18 @@
     position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30;
     padding: 5px 10px 4px; display: flex; flex-direction: column; gap: 3px;
     min-width: 344px; max-width: calc(100vw - 295px);
+    transition: min-width 0.16s ease, padding 0.16s ease;
   }
+  #timeBar.collapsed {
+    min-width: auto; width: auto; padding: 4px 8px;
+  }
+  #timeBar.collapsed #timeSlider,
+  #timeBar.collapsed #seasonSelect,
+  #timeBar.collapsed .tb-meta,
+  #timeBar.collapsed #speedRow,
+  #timeBar.collapsed #fovRow,
+  #timeBar.collapsed #snowRow { display: none !important; }
+  #timeBar.collapsed #timeClock { cursor: pointer; }
   .tb-row { display: flex; align-items: center; gap: 6px; }
   .tb-btn {
     border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(30, 41, 59, 0.92); color: #e2e8f0;
@@ -233,6 +264,32 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 9.5px; font-weight: 800; color: #fef08a; min-width: 56px; text-align: right; white-space: nowrap;
   }
+  #fovRow {
+    display: flex; align-items: center; gap: 6px;
+    margin-top: 1px; padding-top: 3px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  .tb-fov-lbl {
+    font-size: 9.5px; font-weight: 800; color: #a5f3fc; white-space: nowrap;
+  }
+  #fovSlider {
+    -webkit-appearance: none; appearance: none; flex: 1; min-width: 90px; height: 5px;
+    border-radius: 99px; outline: none; cursor: pointer;
+    background: linear-gradient(90deg, #334155 0%, #0ea5e9 45%, #38bdf8 75%, #a78bfa 100%);
+    border: 1px solid rgba(255,255,255,0.20);
+  }
+  #fovSlider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 12px; height: 12px; border-radius: 50%;
+    background: #7dd3fc; border: 2px solid #0f172a; box-shadow: 0 0 5px rgba(56,189,248,0.85); cursor: grab;
+  }
+  #fovSlider::-moz-range-thumb {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #7dd3fc; border: 2px solid #0f172a; box-shadow: 0 0 5px rgba(56,189,248,0.85); cursor: grab;
+  }
+  #fovVal {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 9.5px; font-weight: 800; color: #bae6fd; min-width: 30px; text-align: right; white-space: nowrap;
+  }
   #snowRow {
     display: none; flex-direction: column; gap: 4px;
     margin-top: 2px; padding-top: 4px;
@@ -293,6 +350,7 @@
   .tb-mm-unit { font-size: 9.5px; font-weight: 700; color: #7dd3fc; }
   @media (max-width: 820px) {
     #timeBar { top: 44px; left: 10px; transform: none; min-width: 224px; max-width: calc(100vw - 134px); }
+    #timeBar.collapsed { min-width: auto; max-width: none; }
     .tb-presets { display: none; }
   }
 
@@ -355,6 +413,7 @@
 
   @media (max-width: 720px) {
     #minimap { width: 96px; height: 96px; }
+    #minimapWrap.expanded #minimap { width: min(320px, 84vw, 62vh); height: min(320px, 84vw, 62vh); }
     #helpMenu { width: 224px; }
     #carHud { bottom: 142px; padding: 6px 12px; min-width: 215px; gap: 10px; }
     #spdVal { font-size: 22px; }
@@ -390,6 +449,7 @@
         <option value="2">Jesień (23 IX)</option>
         <option value="3" selected>Zima (21 XII)</option>
       </select>
+      <button id="btnCollapseTime" class="tb-btn" title="Zwiń / rozwiń panel suwaków">▲</button>
     </div>
     <div class="tb-meta">
       <span id="sunTelemetry">Wys. 55° • Az. 213° (Pd-Z) • Pn ↗45°</span>
@@ -404,6 +464,12 @@
       <span class="tb-spd-lbl">⏱️ Tempo:</span>
       <input id="timeSpeedSlider" type="range" min="0" max="100" step="0.5" value="76" aria-label="Prędkość upływu czasu">
       <span id="timeSpeedVal">60s/d</span>
+    </div>
+    <div id="fovRow" title="Pole widzenia kamery (Field of View — FOV w stopniach, domyślnie 62°)">
+      <span class="tb-fov-lbl">👁️ FOV:</span>
+      <input id="fovSlider" type="range" min="45" max="115" step="1" value="62" aria-label="Pole widzenia (FOV)">
+      <span id="fovVal">62°</span>
+      <button id="btnFovReset" class="tb-pre" title="Przywróć domyślne pole widzenia (62°)">Reset</button>
     </div>
     <div id="snowRow" class="show" title="Pokrywa śnieżna x (mm) oraz intensywność opadów śniegu 3D (tylko Zima)">
       <div class="tb-snow-sub">
@@ -474,15 +540,21 @@
       <div><kbd>W</kbd><kbd>S</kbd> gaz/wstecz • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> Sport/Plaid</div>
       <div><kbd>Spacja</kbd> ręczny • <kbd>X</kbd> skrzydła/klapa • <kbd>G</kbd> brama • <kbd>C</kbd> kamera</div>
       <div><kbd>T</kbd>/<kbd>[</kbd><kbd>]</kbd> pora dnia • <kbd>Q</kbd> jakość • <kbd>P</kbd> miejsca • <kbd>H</kbd> HUD</div>
-      <div>❄️ Zima: suwak i pole <b>x mm</b> śniegu na górnym pasku</div>
+      <div>🎛️ Górny pasek: suwaki pory dnia, <b>FOV</b> i śniegu (<b>▲</b> zwija)</div>
+      <div>🗺️ Mapa: <b>⤢</b> powiększa, <b>−</b> zwija, <b>×1/×2/×4/🔍</b> zmienia skalę</div>
     </div>
   </div>
 
   <!-- Top-Right Minimap -->
   <div id="topRight">
+    <button id="minimapRestore" class="panel" title="Rozwiń mapę">🗺️ Mapa</button>
     <div id="minimapWrap" class="panel">
-      <canvas id="minimap" width="180" height="180"></canvas>
-      <button id="minimapZoom">×1</button>
+      <canvas id="minimap" width="180" height="180" title="Kliknij dwukrotnie, aby powiększyć / zmniejszyć mapę"></canvas>
+      <div id="minimapBtns">
+        <button id="minimapExpand" class="mm-btn" title="Powiększ / zmniejsz mapę">⤢</button>
+        <button id="minimapCollapse" class="mm-btn" title="Zwiń mapę">−</button>
+      </div>
+      <button id="minimapZoom" title="Zmień skalę mapy">×1</button>
     </div>
   </div>
 
@@ -3880,7 +3952,8 @@ function setFrustumCull(fx, fz, fovRad, asp, enable) {
   _cullFx = fx / l; _cullFz = fz / l;
   // Horizontal half-FOV with generous safety margin so wide objects never pop at screen edges
   const halfH = Math.atan(Math.tan(fovRad * 0.5) * asp) + 0.30;
-  _cullCosHalf = Math.cos(Math.min(1.50, halfH));
+  if (halfH >= 1.48) { _cullUseFrustum = false; return; }
+  _cullCosHalf = Math.cos(halfH);
   _cullUseFrustum = true;
 }
 function inViewFrustum(dx, dz, d2, padRadius) {
@@ -4535,7 +4608,12 @@ let started = true;
 let mode = 'walk'; // 'walk' | 'drive'
 let hudVisible = true;
 let minimapScaleIdx = 0;
-const MINIMAP_SCALES = [160, 420, 950]; // world meters half-extent
+const MINIMAP_SCALES = [160, 420, 950, 65]; // world meters half-extent (default x1=160m, plus close-up 65m)
+const MINIMAP_LABELS = ['×1', '×2', '×4', '🔍'];
+let minimapCollapsed = false;
+let minimapExpanded = false;
+let timeBarCollapsed = false;
+let userFovDeg = 62;
 
 const player = {
   x: 8.8, y: -0.05, z: -35.2,
@@ -5069,6 +5147,50 @@ function cycleTimeOfDay() {
       showToast(snowfallOn ? `🌨️ Opady śniegu 3D: ${snowfallAmt}%` : '❄️ Opady śniegu 3D: WYŁ');
     });
   }
+  // Collapse / expand slider panel (#timeBar)
+  const btnColT = document.getElementById('btnCollapseTime');
+  const timeClk = document.getElementById('timeClock');
+  function setTimeBarCollapsed(col) {
+    timeBarCollapsed = Boolean(col);
+    bar.classList.toggle('collapsed', timeBarCollapsed);
+    if (btnColT) {
+      btnColT.textContent = timeBarCollapsed ? '▼' : '▲';
+      btnColT.title = timeBarCollapsed ? 'Rozwiń panel suwaków' : 'Zwiń panel suwaków';
+    }
+  }
+  if (btnColT) {
+    btnColT.addEventListener('click', () => {
+      setTimeBarCollapsed(!timeBarCollapsed);
+      showToast(timeBarCollapsed ? '🎛️ Panel suwaków zwinięty' : '🎛️ Panel suwaków rozwinięty');
+    });
+  }
+  if (timeClk) {
+    timeClk.addEventListener('click', () => {
+      if (timeBarCollapsed) setTimeBarCollapsed(false);
+    });
+  }
+
+  // Field of View (FOV) slider controls
+  const fovSld = document.getElementById('fovSlider');
+  const fovVal = document.getElementById('fovVal');
+  const btnFovRes = document.getElementById('btnFovReset');
+  function setUserFovDeg(deg, toastMsg) {
+    userFovDeg = clamp(Math.round(deg), 45, 115);
+    if (fovSld) fovSld.value = String(userFovDeg);
+    if (fovVal) fovVal.textContent = userFovDeg + '°';
+    if (toastMsg) showToast(toastMsg);
+  }
+  if (fovSld) {
+    fovSld.addEventListener('input', () => {
+      setUserFovDeg(parseFloat(fovSld.value) || 62);
+    });
+  }
+  if (btnFovRes) {
+    btnFovRes.addEventListener('click', () => {
+      setUserFovDeg(62, '👁️ Pole widzenia (FOV): 62° (domyślne)');
+    });
+  }
+  setUserFovDeg(userFovDeg);
   syncTimeUI();
 })();
 
@@ -5160,10 +5282,73 @@ document.getElementById('btnQual').addEventListener('click', () => { initAudio()
 document.getElementById('btnTouchToggle').addEventListener('click', () => touchWrap.classList.toggle('enabled'));
 syncModeUI();
 syncLightsUI();
-document.getElementById('minimapZoom').addEventListener('click', () => {
-  minimapScaleIdx = (minimapScaleIdx + 1) % MINIMAP_SCALES.length;
-  document.getElementById('minimapZoom').textContent = ['×1', '×2', '×4'][minimapScaleIdx];
-});
+(function initMinimapUI() {
+  const topR = document.getElementById('topRight');
+  const wrap = document.getElementById('minimapWrap');
+  const restoreBtn = document.getElementById('minimapRestore');
+  const expBtn = document.getElementById('minimapExpand');
+  const colBtn = document.getElementById('minimapCollapse');
+  const zoomBtn = document.getElementById('minimapZoom');
+  const mmCan = document.getElementById('minimap');
+  if (topR) {
+    ['mousedown', 'pointerdown', 'touchstart', 'wheel'].forEach(ev => {
+      topR.addEventListener(ev, e => e.stopPropagation());
+    });
+  }
+  function syncMinimapUI() {
+    if (wrap) {
+      wrap.classList.toggle('collapsed', minimapCollapsed);
+      wrap.classList.toggle('expanded', minimapExpanded);
+    }
+    if (restoreBtn) restoreBtn.classList.toggle('show', minimapCollapsed);
+    if (expBtn) {
+      expBtn.textContent = minimapExpanded ? '⤡' : '⤢';
+      expBtn.title = minimapExpanded ? 'Zmniejsz mapę' : 'Powiększ mapę';
+    }
+    if (mmCan) {
+      const targetRes = minimapExpanded ? 512 : 180;
+      if (mmCan.width !== targetRes || mmCan.height !== targetRes) {
+        mmCan.width = targetRes;
+        mmCan.height = targetRes;
+      }
+    }
+    if (!minimapCollapsed) drawMinimap();
+  }
+  if (zoomBtn) {
+    zoomBtn.addEventListener('click', () => {
+      minimapScaleIdx = (minimapScaleIdx + 1) % MINIMAP_SCALES.length;
+      zoomBtn.textContent = MINIMAP_LABELS[minimapScaleIdx];
+      drawMinimap();
+    });
+  }
+  if (expBtn) {
+    expBtn.addEventListener('click', () => {
+      minimapExpanded = !minimapExpanded;
+      syncMinimapUI();
+      showToast(minimapExpanded ? '🗺️ Mapa powiększona' : '🗺️ Mapa kompaktowa');
+    });
+  }
+  if (mmCan) {
+    mmCan.addEventListener('dblclick', () => {
+      minimapExpanded = !minimapExpanded;
+      syncMinimapUI();
+    });
+  }
+  if (colBtn) {
+    colBtn.addEventListener('click', () => {
+      minimapCollapsed = true;
+      syncMinimapUI();
+      showToast('🗺️ Mapa zwinięta');
+    });
+  }
+  if (restoreBtn) {
+    restoreBtn.addEventListener('click', () => {
+      minimapCollapsed = false;
+      syncMinimapUI();
+      showToast('🗺️ Mapa rozwinięta');
+    });
+  }
+})();
 
 // ===================== ROOM / ZONE DETECTION =====================
 function getZoneName(x, y, z) {
@@ -5546,7 +5731,9 @@ const mmCanvas = document.getElementById('minimap');
 const mmCtx = mmCanvas.getContext('2d');
 
 function drawMinimap() {
+  if (minimapCollapsed) return;
   const W = mmCanvas.width, H = mmCanvas.height;
+  const uiSc = minimapExpanded ? 1.55 : 1.0;
   const cx = mode === 'drive' ? car.x : player.x;
   const cz = mode === 'drive' ? car.z : player.z;
   const half = MINIMAP_SCALES[minimapScaleIdx];
@@ -5609,6 +5796,7 @@ function drawMinimap() {
     mmCtx.save();
     mmCtx.translate(vx, vy);
     mmCtx.rotate(-c.yaw);
+    mmCtx.scale(uiSc, uiSc);
     if (c.id === 'audi') {
       mmCtx.fillStyle = '#111827';
       mmCtx.strokeStyle = '#e2e8f0';
@@ -5632,6 +5820,7 @@ function drawMinimap() {
     mmCtx.save();
     mmCtx.translate(px, py);
     mmCtx.rotate(-player.yaw);
+    mmCtx.scale(uiSc, uiSc);
     mmCtx.fillStyle = '#38bdf8';
     mmCtx.beginPath();
     mmCtx.moveTo(0, 6); mmCtx.lineTo(-4.5, -5); mmCtx.lineTo(4.5, -5);
@@ -5642,32 +5831,33 @@ function drawMinimap() {
   // Companion pets (Dog = golden cyan ring, Cat = bright orange dot)
   for (const p of pets) {
     const px = toX(p.x), py = toY(p.z);
-    if (px < -6 || px > W + 6 || py < -6 || py > H + 6) continue;
+    if (px < -12 || px > W + 12 || py < -12 || py > H + 12) continue;
     mmCtx.fillStyle = p.kind === 'dog' ? '#fbbf24' : '#fb7185';
     mmCtx.strokeStyle = '#ffffff';
-    mmCtx.lineWidth = 1.2;
+    mmCtx.lineWidth = 1.2 * uiSc;
     mmCtx.beginPath();
-    mmCtx.arc(px, py, p.kind === 'dog' ? 3.2 : 2.7, 0, Math.PI * 2);
+    mmCtx.arc(px, py, (p.kind === 'dog' ? 3.2 : 2.7) * uiSc, 0, Math.PI * 2);
     mmCtx.fill(); mmCtx.stroke();
   }
 
   // Wild deer markers on minimap (warm amber dots; brighter when fleeing)
   for (const d of deers) {
     const dx = toX(d.x), dy = toY(d.z);
-    if (dx < -4 || dx > W + 4 || dy < -4 || dy > H + 4) continue;
+    if (dx < -8 || dx > W + 8 || dy < -8 || dy > H + 8) continue;
     mmCtx.fillStyle = (d.state === 'flee') ? '#fde047' : '#d97706';
     mmCtx.beginPath();
-    mmCtx.arc(dx, dy, d.kind === 'fawn' ? 1.8 : 2.3, 0, Math.PI * 2);
+    mmCtx.arc(dx, dy, (d.kind === 'fawn' ? 1.8 : 2.3) * uiSc, 0, Math.PI * 2);
     mmCtx.fill();
   }
 
   // Flying dragons on minimap (winged orange chevrons)
   for (const dr of dragons) {
     const dx = toX(dr.x), dy = toY(dr.z);
-    if (dx < -8 || dx > W + 8 || dy < -8 || dy > H + 8) continue;
+    if (dx < -16 || dx > W + 16 || dy < -16 || dy > H + 16) continue;
     mmCtx.save();
     mmCtx.translate(dx, dy);
     mmCtx.rotate(-dr.yaw);
+    mmCtx.scale(uiSc, uiSc);
     mmCtx.strokeStyle = '#fb923c';
     mmCtx.lineWidth = 1.8;
     mmCtx.beginPath();
@@ -5676,15 +5866,18 @@ function drawMinimap() {
     mmCtx.restore();
   }
 
-  // True Project North (Pn = 45.22° CW from top/-Z) compass rose + live Sun azimuth ray
+  // True Project North (Pn = 45.22° CW from top/-Z) compass rose + live Sun azimuth ray (scaled cleanly)
   const tmNow = getCurrentTimeState();
-  const cX = W - 22, cY = 22, cR = 14;
+  const cScale = W / 180.0;
   mmCtx.save();
+  mmCtx.translate(W - 22 * cScale, 22 * cScale);
+  mmCtx.scale(cScale, cScale);
+  const cR = 14;
   mmCtx.fillStyle = 'rgba(15, 23, 42, 0.78)';
   mmCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
   mmCtx.lineWidth = 1.0;
   mmCtx.beginPath();
-  mmCtx.arc(cX, cY, cR, 0, Math.PI * 2);
+  mmCtx.arc(0, 0, cR, 0, Math.PI * 2);
   mmCtx.fill(); mmCtx.stroke();
 
   // North arrow pointing along (+sin 45.22°, -cos 45.22°) = up-right (matching project Pn!)
@@ -5692,15 +5885,15 @@ function drawMinimap() {
   const pxN = -ny, pyN = nx;
   mmCtx.fillStyle = '#ef4444';
   mmCtx.beginPath();
-  mmCtx.moveTo(cX + nx * (cR - 2), cY + ny * (cR - 2));
-  mmCtx.lineTo(cX + pxN * 3.0, cY + pyN * 3.0);
-  mmCtx.lineTo(cX - pxN * 3.0, cY - pyN * 3.0);
+  mmCtx.moveTo(nx * (cR - 2), ny * (cR - 2));
+  mmCtx.lineTo(pxN * 3.0, pyN * 3.0);
+  mmCtx.lineTo(-pxN * 3.0, -pyN * 3.0);
   mmCtx.closePath(); mmCtx.fill();
   mmCtx.fillStyle = 'rgba(226, 232, 240, 0.65)';
   mmCtx.beginPath();
-  mmCtx.moveTo(cX - nx * (cR - 4), cY - ny * (cR - 4));
-  mmCtx.lineTo(cX + pxN * 2.5, cY + pyN * 2.5);
-  mmCtx.lineTo(cX - pxN * 2.5, cY - pyN * 2.5);
+  mmCtx.moveTo(-nx * (cR - 4), -ny * (cR - 4));
+  mmCtx.lineTo(pxN * 2.5, pyN * 2.5);
+  mmCtx.lineTo(-pxN * 2.5, -pyN * 2.5);
   mmCtx.closePath(); mmCtx.fill();
 
   // Live Sun orb on compass ring (or silver Moon orb at night)
@@ -5709,21 +5902,27 @@ function drawMinimap() {
   const sx = dirVec[0] / hl, sy = dirVec[2] / hl;
   mmCtx.fillStyle = tmNow.altDeg >= -2.0 ? '#facc15' : '#93c5fd';
   mmCtx.beginPath();
-  mmCtx.arc(cX + sx * (cR - 1.5), cY + sy * (cR - 1.5), 3.0, 0, Math.PI * 2);
+  mmCtx.arc(sx * (cR - 1.5), sy * (cR - 1.5), 3.0, 0, Math.PI * 2);
   mmCtx.fill();
 
   // Pn label near north-east tip
   mmCtx.fillStyle = '#fca5a5';
   mmCtx.font = 'bold 8.5px sans-serif';
-  mmCtx.fillText('Pn', cX - 24, cY - 7);
+  mmCtx.fillText('Pn', -24, -7);
+  mmCtx.restore();
+
+  // Winter snow depth badge in bottom-left corner (keeps top-left clear for expand/collapse buttons)
   if (isWinterSeason() && snowMm > 0) {
+    mmCtx.save();
+    mmCtx.translate(5 * cScale, H - 20 * cScale);
+    mmCtx.scale(cScale, cScale);
     mmCtx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    mmCtx.fillRect(5, 5, 58, 15);
+    mmCtx.fillRect(0, 0, 58, 15);
     mmCtx.fillStyle = '#e0f2fe';
     mmCtx.font = 'bold 9px monospace';
-    mmCtx.fillText(`❄ ${snowMm}mm`, 8, 15);
+    mmCtx.fillText(`❄ ${snowMm}mm`, 3, 10.5);
+    mmCtx.restore();
   }
-  mmCtx.restore();
 }
 
 // ===================== RENDERING =====================
@@ -7900,14 +8099,15 @@ function frame(now) {
     updateCar(dt);
   }
 
-  // Compute Camera Eye & Target
-  let eye, ctr, fov = 1.04;
+  // Compute Camera Eye & Target (with live user FOV slider)
+  const baseFovRad = userFovDeg * (Math.PI / 180.0);
+  let eye, ctr, fov = baseFovRad;
   if (mode === 'walk') {
     const ex = player.x, ey = player.y + player.eyeH, ez = player.z;
     const cp = Math.cos(player.pitch);
     eye = [ex, ey, ez];
     ctr = [ex + Math.sin(player.yaw) * cp, ey + Math.sin(player.pitch), ez + Math.cos(player.yaw) * cp];
-    fov = 1.08;
+    fov = baseFovRad;
   } else {
     const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
     if (car.camMode === 0) {
@@ -7923,14 +8123,14 @@ function frame(now) {
       car.camZ = lerp(car.camZ, tgtCamZ, sm);
       eye = [car.camX, car.camY, car.camZ];
       ctr = [car.x + fx * 3.5, car.y + 1.25, car.z + fz * 3.5];
-      fov = 0.96 + clamp(Math.abs(car.speed) * 0.008, 0, 0.24);
+      fov = clamp(baseFovRad * 0.89 + clamp(Math.abs(car.speed) * 0.008, 0, 0.24), 0.65, 2.22);
     } else if (car.camMode === 1) {
       // Hood / cockpit cam
       eye = [car.x + fx * car.hoodCamZ, car.y + car.hoodCamY, car.z + fz * car.hoodCamZ];
       ctr = [car.x + fx * 15.0, car.y + (car.hoodCamY - 0.24) - Math.sin(car.pitch) * 10.0, car.z + fz * 15.0];
-      fov = 1.12;
+      fov = clamp(baseFovRad * 1.035, 0.65, 2.22);
     } else {
-      // Cinematic orbit camera around Tesla
+      // Cinematic orbit camera around vehicle
       const oy = car.yaw + car.orbitYaw;
       eye = [
         car.x - Math.sin(oy) * Math.cos(car.orbitPitch) * car.orbitDist,
@@ -7938,7 +8138,7 @@ function frame(now) {
         car.z - Math.cos(oy) * Math.cos(car.orbitPitch) * car.orbitDist,
       ];
       ctr = [car.x, car.y + 1.05, car.z];
-      fov = 0.92;
+      fov = clamp(baseFovRad * 0.85, 0.65, 2.15);
     }
   }
 
