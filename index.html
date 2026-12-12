@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v33 — Interaktywna Gra 3D (Tesla Model X Plaid + Czarne Audi A4 Avant B8 w Garażu)</title>
+<title>Radziejewo 3D v34 — Interaktywna Gra 3D (Lot na Smoku + Tesla Model X Plaid + Audi A4 Avant B8)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -71,6 +71,7 @@
   }
   .badge-walk { background: #0284c7; color: #fff; }
   .badge-drive { background: #dc2626; color: #fff; }
+  .badge-dragon { background: linear-gradient(90deg, #059669, #d97706); color: #fff; }
   #timeBadge { font-size: 10px; color: #cbd5e1; font-weight: 600; }
   #btnCloseHelp {
     border: none; background: rgba(51, 65, 85, 0.7); color: #cbd5e1;
@@ -382,6 +383,29 @@
   .car-tag { font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 4px; background: rgba(51,65,85,0.8); color: #94a3b8; }
   .car-tag.lit { background: rgba(239,68,68,0.28); color: #fca5a5; border: 1px solid rgba(239,68,68,0.5); }
   .car-tag.lit-b { background: rgba(56,189,248,0.24); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45); }
+  .car-tag.lit-g { background: rgba(16,185,129,0.28); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.52); }
+  .car-tag.lit-a { background: rgba(245,158,11,0.28); color: #fde68a; border: 1px solid rgba(245,158,11,0.55); }
+
+  /* Dragon Flight Telemetry HUD */
+  #dragonHud {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    padding: 8px 16px; display: none; align-items: center; gap: 14px;
+    min-width: 310px; border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(15, 23, 42, 0.90);
+  }
+  .drg-stat { text-align: center; min-width: 56px; }
+  .drg-val { font-size: 22px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; color: #f8fafc; }
+  .drg-unit { font-size: 9px; color: #94a3b8; letter-spacing: 0.7px; text-transform: uppercase; margin-top: 2px; }
+  #drgStatePill {
+    font-size: 9.5px; font-weight: 800; padding: 3px 7px; border-radius: 6px;
+    background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.5);
+    color: #6ee7b7; letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap;
+  }
+  #drgStatePill.air { background: rgba(245, 158, 11, 0.22); border-color: rgba(251, 191, 36, 0.55); color: #fde68a; }
+  #drgStatePill.glide { background: rgba(56, 189, 248, 0.22); border-color: rgba(125, 211, 252, 0.55); color: #bae6fd; }
+  .drg-meta { display: flex; flex-direction: column; gap: 4px; min-width: 142px; }
+  .lift-bar { width: 100%; height: 6px; background: rgba(148,163,184,0.2); border-radius: 99px; overflow: hidden; }
+  #drgLiftFill { width: 0%; height: 100%; background: linear-gradient(90deg, #10b981, #f59e0b, #ef4444); transition: width 0.05s; }
 
   /* Mobile / Touch Controls */
   #touchControls { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 25; }
@@ -415,7 +439,7 @@
     #minimap { width: 96px; height: 96px; }
     #minimapWrap.expanded #minimap { width: min(320px, 84vw, 62vh); height: min(320px, 84vw, 62vh); }
     #helpMenu { width: 224px; }
-    #carHud { bottom: 142px; padding: 6px 12px; min-width: 215px; gap: 10px; }
+    #carHud, #dragonHud { bottom: 142px; padding: 6px 12px; min-width: 215px; gap: 10px; }
     #spdVal { font-size: 22px; }
     #promptBox { bottom: 196px; font-size: 11px; }
   }
@@ -511,6 +535,7 @@
     <div class="top-btns">
       <button class="mini-btn" id="btnTp" title="Szybka teleportacja (P)">📍 Miejsca</button>
       <button class="mini-btn" id="btnDriveToggle" title="Wsiądź / wysiądź z najbliższego auta (F)">🚗 Auto</button>
+      <button class="mini-btn" id="btnDragonToggle" title="Przywołaj / dosiądź / zejdź ze smoka (R)">🐉 Smok</button>
       <button class="mini-btn" id="btnTime" title="Pora dnia (T)">☀️ Pora</button>
       <button class="mini-btn on" id="btnLights" title="Światła (L) — wył. auto przy <50 FPS">💡 Światła</button>
       <button class="mini-btn" id="btnGarage" title="Brama garażowa (G)">🏠 Brama</button>
@@ -528,6 +553,7 @@
       <button class="tp-item" data-tp="pool">🏊 Taras południowy i basen</button>
       <button class="tp-item" data-tp="pier">⚓ Pomost nad jeziorem</button>
       <button class="tp-item" data-tp="peninsula">🌲 Cypel półwyspu (jazda)</button>
+      <button class="tp-item" data-tp="dragon_pad">🐉 Polana Smoka (Start lotu)</button>
       <button class="tp-item" data-tp="deer_meadow">🦌 Polana jeleni &amp; smoki</button>
     </div>
 
@@ -535,7 +561,12 @@
       <h4>Pieszo (FPP)</h4>
       <div><kbd>WASD</kbd>/Strzałki ruch • <kbd>Shift</kbd> bieg • <kbd>Spacja</kbd> skok</div>
       <div><kbd>Mysz</kbd> klik/przeciągnij rozglądanie (<kbd>ESC</kbd> zwalnia)</div>
-      <div><kbd>E</kbd> drzwi / pogłaszcz • <kbd>F</kbd> Tesla • <kbd>L</kbd> światła</div>
+      <div><kbd>E</kbd> drzwi / pogłaszcz • <kbd>F</kbd> Auto/Smok • <kbd>R</kbd> Przywołaj smoka</div>
+      <h4>Lot na Smoku</h4>
+      <div><kbd>Spacja</kbd> start / wzlot • <kbd>Ctrl</kbd>/<kbd>Z</kbd> zniżanie / lądowanie</div>
+      <div><kbd>W</kbd><kbd>S</kbd> ciąg/hamuj • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> przyspiesz</div>
+      <div><kbd>Mysz</kbd> rozglądanie 360° • <kbd>C</kbd> kamera (Siodło/TPP/Orbita)</div>
+      <div><kbd>G</kbd> szybowanie • <kbd>E</kbd> auto-lądowanie • <kbd>X</kbd> ogień • <kbd>F</kbd>/<kbd>R</kbd> zejdź</div>
       <h4>Auta (Tesla X &amp; Audi A4 B8)</h4>
       <div><kbd>W</kbd><kbd>S</kbd> gaz/wstecz • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> Sport/Plaid</div>
       <div><kbd>Spacja</kbd> ręczny • <kbd>X</kbd> skrzydła/klapa • <kbd>G</kbd> brama • <kbd>C</kbd> kamera</div>
@@ -582,6 +613,31 @@
       </div>
     </div>
   </div>
+
+  <!-- Dragon Flight HUD -->
+  <div id="dragonHud" class="panel">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+      <span id="drgStatePill">ZIEMIA</span>
+      <span id="drgCamLbl" style="font-size:9px;color:#94a3b8;font-weight:700;">TPP 360°</span>
+    </div>
+    <div class="drg-stat">
+      <div class="drg-val" id="drgSpdVal">0</div>
+      <div class="drg-unit">km/h</div>
+    </div>
+    <div class="drg-stat">
+      <div class="drg-val" id="drgAltVal">0</div>
+      <div class="drg-unit">m n.p.t.</div>
+    </div>
+    <div class="drg-meta">
+      <div class="lift-bar" title="Siła nośna uderzeń skrzydeł"><div id="drgLiftFill"></div></div>
+      <div class="car-tags">
+        <span id="tagDrgFlap" class="car-tag">START [SPACJA]</span>
+        <span id="tagDrgGlide" class="car-tag">SZYB. [G]</span>
+        <span id="tagDrgLand" class="car-tag">LĄDUJ [E]</span>
+        <span id="tagDrgFire" class="car-tag">OGIEŃ [X]</span>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Touch Controls for Mobile / Tablet -->
@@ -601,11 +657,17 @@
       <button class="t-btn t-btn-red" id="tBtnBoost">Plaid</button>
       <button class="t-btn" id="tBtnBrake">Ham.</button>
     </div>
+    <div class="t-row" id="tDragonRow" style="display:none;">
+      <button class="t-btn" id="tBtnDrgUp">Wzlot</button>
+      <button class="t-btn" id="tBtnDrgDown">Zniżaj</button>
+      <button class="t-btn t-btn-red" id="tBtnDrgFire">Ogień</button>
+      <button class="t-btn" id="tBtnDrgCam">Kam.</button>
+    </div>
   </div>
 </div>
 
-<script src="data_furniture.js"></script>
-<script src="data_world.js"></script>
+<script src="https://rafcieslak.github.io/Hello/data_furniture.js"></script>
+<script src="https://rafcieslak.github.io/Hello/data_world.js"></script>
 <script>
 (() => {
 // World, furniture, physics & wildlife data loaded from data_furniture.js and data_world.js
@@ -4274,6 +4336,53 @@ function playDragonRoar(dist) {
   o2.connect(flt); o2.start(t); o2.stop(t + 1.48);
 }
 
+function playWingFlapSound(power = 1.0) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const t = audioCtx.currentTime;
+  const vol = clamp(0.055 * power, 0.015, 0.12);
+  // Deep leathery wing whoosh (filtered noise sweep)
+  const bufLen = Math.floor(audioCtx.sampleRate * 0.34);
+  const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < bufLen; i++) {
+    const white = Math.random() * 2 - 1;
+    last = (last + 0.08 * white) / 1.08; // brown/pinkish noise
+    data[i] = last * 3.2;
+  }
+  const ns = audioCtx.createBufferSource();
+  ns.buffer = buf;
+  const flt = audioCtx.createBiquadFilter();
+  flt.type = 'lowpass';
+  flt.Q.value = 1.6;
+  flt.frequency.setValueAtTime(260 + power * 90, t);
+  flt.frequency.exponentialRampToValueAtTime(75, t + 0.30);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.07);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.33);
+  ns.connect(flt); flt.connect(g); g.connect(audioCtx.destination);
+  ns.start(t); ns.stop(t + 0.34);
+
+  // Subtle low-frequency air-compression thump
+  const o = audioCtx.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(68 + power * 12, t);
+  o.frequency.exponentialRampToValueAtTime(30, t + 0.22);
+  const og = audioCtx.createGain();
+  og.gain.setValueAtTime(0.001, t);
+  og.gain.linearRampToValueAtTime(vol * 0.72, t + 0.04);
+  og.gain.exponentialRampToValueAtTime(0.0005, t + 0.24);
+  o.connect(og); og.connect(audioCtx.destination);
+  o.start(t); o.stop(t + 0.25);
+}
+
+function playDragonLandSound() {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  playTone(72, 28, 0.26, 0.10, 'triangle');
+  playWingFlapSound(0.75);
+}
+
 function playDeerStartle(dist) {
   if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
   const att = clamp(1.0 - dist / 45.0, 0, 1);
@@ -4638,7 +4747,8 @@ function setTimeOfDay(h, toastMsg) {
 
 // ===================== GAME STATE =====================
 let started = true;
-let mode = 'walk'; // 'walk' | 'drive'
+let mode = 'walk'; // 'walk' | 'drive' | 'dragon'
+let mountedDragon = null;
 let hudVisible = true;
 let minimapScaleIdx = 0;
 const MINIMAP_SCALES = [160, 420, 950, 65]; // world meters half-extent (default x1=160m, plus close-up 65m)
@@ -4732,7 +4842,7 @@ function showToast(msg) {
 // ===================== INPUT HANDLING =====================
 const keys = {};
 let touchMoveX = 0, touchMoveY = 0;
-let touchSprint = false, touchBrake = false, touchBoost = false;
+let touchSprint = false, touchBrake = false, touchBoost = false, touchAscend = false, touchDescend = false;
 let draggingLook = false, lastMouseX = 0, lastMouseY = 0;
 
 function setHelpMenuOpen(open) {
@@ -4760,11 +4870,24 @@ window.addEventListener('keydown', e => {
   } else if (e.code === 'F1' || e.key === '?') {
     const hm = document.getElementById('helpMenu');
     setHelpMenuOpen(!hm.classList.contains('open'));
-  } else if (e.code === 'KeyE') interactDoor();
+  } else if (e.code === 'KeyE') {
+    if (mode === 'dragon') toggleDragonAutoLand();
+    else interactDoor();
+  }
   else if (e.code === 'KeyF') toggleDriveMode();
-  else if (e.code === 'KeyG') toggleGarageDoor();
-  else if (e.code === 'KeyX') toggleFalconWings();
-  else if (e.code === 'KeyC' && mode === 'drive') cycleCarCam();
+  else if (e.code === 'KeyR') toggleOrSummonDragon();
+  else if (e.code === 'KeyG') {
+    if (mode === 'dragon') toggleDragonGlide();
+    else toggleGarageDoor();
+  }
+  else if (e.code === 'KeyX') {
+    if (mode === 'dragon') triggerDragonFire();
+    else toggleFalconWings();
+  }
+  else if (e.code === 'KeyC') {
+    if (mode === 'drive') cycleCarCam();
+    else if (mode === 'dragon') cycleDragonCam();
+  }
   else if (e.code === 'KeyT') cycleTimeOfDay();
   else if (e.code === 'BracketLeft') { timePlaying = false; setTimeOfDay(timeOfDay - 0.5, `🕒 ${formatHourHHMM(timeOfDay - 0.5)}`); }
   else if (e.code === 'BracketRight') { timePlaying = false; setTimeOfDay(timeOfDay + 0.5, `🕒 ${formatHourHHMM(timeOfDay + 0.5)}`); }
@@ -4794,7 +4917,7 @@ canvas.addEventListener('mousedown', e => {
   initAudio();
   setHelpMenuOpen(false);
   if (e.button === 0) {
-    if (mode === 'walk' && document.pointerLockElement !== canvas && !isTouchDevice()) {
+    if ((mode === 'walk' || mode === 'dragon') && document.pointerLockElement !== canvas && !isTouchDevice()) {
       try { canvas.requestPointerLock(); } catch (_) {}
     }
     draggingLook = true;
@@ -4818,11 +4941,20 @@ window.addEventListener('mousemove', e => {
   } else if (mode === 'drive' && car.camMode === 2) {
     car.orbitYaw -= dx * 0.006;
     car.orbitPitch = clamp(car.orbitPitch + dy * 0.005, 0.06, 1.35);
+  } else if (mode === 'dragon' && mountedDragon) {
+    mountedDragon.lookYaw = wrapAngle(mountedDragon.lookYaw - dx * 0.0036);
+    if (mountedDragon.camMode === 1) {
+      mountedDragon.lookPitch = clamp(mountedDragon.lookPitch - dy * 0.0030, -1.22, 1.22);
+    } else {
+      mountedDragon.lookPitch = clamp(mountedDragon.lookPitch + dy * 0.0032, -0.65, 1.28);
+    }
   }
 });
 canvas.addEventListener('wheel', e => {
   if (mode === 'drive' && car.camMode === 2) {
     car.orbitDist = clamp(car.orbitDist * (1 + e.deltaY * 0.001), 4.5, 28);
+  } else if (mode === 'dragon' && mountedDragon && mountedDragon.camMode !== 1) {
+    mountedDragon.orbitDist = clamp(mountedDragon.orbitDist * (1 + e.deltaY * 0.001), 8.5, 42.0);
   }
 }, { passive: true });
 
@@ -4897,9 +5029,16 @@ canvas.addEventListener('touchmove', e => {
       if (mode === 'walk') {
         player.yaw -= dx * 0.0055;
         player.pitch = clamp(player.pitch - dy * 0.0048, -1.35, 1.35);
-      } else if (car.camMode === 2) {
+      } else if (mode === 'drive' && car.camMode === 2) {
         car.orbitYaw -= dx * 0.007;
         car.orbitPitch = clamp(car.orbitPitch + dy * 0.006, 0.08, 1.3);
+      } else if (mode === 'dragon' && mountedDragon) {
+        mountedDragon.lookYaw = wrapAngle(mountedDragon.lookYaw - dx * 0.0058);
+        if (mountedDragon.camMode === 1) {
+          mountedDragon.lookPitch = clamp(mountedDragon.lookPitch - dy * 0.0048, -1.2, 1.2);
+        } else {
+          mountedDragon.lookPitch = clamp(mountedDragon.lookPitch + dy * 0.0052, -0.6, 1.25);
+        }
       }
     }
   }
@@ -4923,6 +5062,10 @@ document.getElementById('tBtnFalcon').addEventListener('click', () => toggleFalc
 bindTouchHold('tBtnSprint', v => touchSprint = v);
 bindTouchHold('tBtnBrake', v => touchBrake = v);
 bindTouchHold('tBtnBoost', v => touchBoost = v);
+bindTouchHold('tBtnDrgUp', v => touchAscend = v);
+bindTouchHold('tBtnDrgDown', v => touchDescend = v);
+document.getElementById('tBtnDrgFire').addEventListener('click', () => triggerDragonFire());
+document.getElementById('tBtnDrgCam').addEventListener('click', () => cycleDragonCam());
 
 // ===================== INTERACTIONS & BUTTONS =====================
 function findNearestDoor(maxDist = 2.9) {
@@ -4986,11 +5129,189 @@ function toggleFalconWings() {
   }
 }
 
+function findNearestLandedDragon(maxDist = 8.5) {
+  let best = null, bestD = maxDist;
+  for (const dr of dragons) {
+    if (dr.flightState !== 'ground') continue;
+    const d = Math.hypot(player.x - dr.x, player.z - dr.z);
+    if (Math.abs(player.y - (dr.y - 1.15 * dr.scale)) > 5.0) continue;
+    if (d < bestD) { bestD = d; best = dr; }
+  }
+  return best;
+}
+
+function mountDragon(dr) {
+  mountedDragon = dr;
+  dr.flightState = 'ground';
+  dr.autoLand = false;
+  dr.glideManual = false;
+  dr.fwdSpeed = 0;
+  dr.vy = 0;
+  dr.lookYaw = 0;
+  dr.lookPitch = (dr.camMode === 1) ? -0.06 : 0.22;
+  const fx = Math.sin(dr.yaw), fz = Math.cos(dr.yaw);
+  dr.camX = dr.x - fx * dr.orbitDist;
+  dr.camZ = dr.z - fz * dr.orbitDist;
+  dr.camY = dr.y + 4.5;
+  mode = 'dragon';
+  playDragonRoar(18);
+  syncModeUI();
+  showToast(`🐉 Dosiadłeś: ${dr.name}! [Spacja] Start • [Mysz] Rozglądanie 360° • [C] Kamera • [E] Ląduj`);
+}
+
+function dismountDragon() {
+  if (!mountedDragon) return;
+  const dr = mountedDragon;
+  const gBelow = queryGround(dr.x, dr.z, false);
+  const agl = dr.y - (gBelow.y + 1.15 * dr.scale);
+  if (dr.flightState !== 'ground' && agl > 2.2) {
+    showToast('🛬 Najpierw wyląduj! Wciśnij [E] (auto-lądowanie) lub przytrzymaj [Ctrl]/[Z]');
+    return;
+  }
+  if (gBelow.y <= WATER_Y + 0.25) {
+    showToast('🌊 Nie można zejść nad wodą — wyląduj na lądzie!');
+    return;
+  }
+  dr.flightState = 'ground';
+  dr.fwdSpeed = 0; dr.vy = 0; dr.autoLand = false;
+  const lx = Math.cos(dr.yaw), lz = -Math.sin(dr.yaw);
+  const off = 3.2 * dr.scale;
+  let ex = dr.x + lx * off, ez = dr.z + lz * off;
+  let eg = queryGround(ex, ez, true);
+  if (eg.y <= WATER_Y + 0.2) {
+    ex = dr.x - lx * off; ez = dr.z - lz * off;
+    eg = queryGround(ex, ez, true);
+  }
+  player.x = ex;
+  player.z = ez;
+  player.y = Math.max(eg.y, WATER_Y + 0.15);
+  player.vy = 0;
+  player.floor = 0;
+  player.yaw = dr.yaw;
+  player.pitch = -0.04;
+  mode = 'walk';
+  if (document.pointerLockElement === canvas) {
+    try { document.exitPointerLock(); } catch (_) {}
+  }
+  playTone(380, 220, 0.18, 0.06, 'sine');
+  syncModeUI();
+  showToast(`🚶 Zszedłeś ze smoka (${dr.name} czeka na ziemi)`);
+}
+
+function toggleOrSummonDragon() {
+  if (mode === 'dragon') {
+    dismountDragon();
+    return;
+  }
+  if (mode === 'drive') {
+    showToast('Wysiądź najpierw z auta [F], aby przywołać lub dosiąść smoka');
+    return;
+  }
+  const nearDr = findNearestLandedDragon(9.5);
+  if (nearDr) {
+    mountDragon(nearDr);
+    return;
+  }
+  // Summon Dragon #0 (or nearest dragon) to swoop down and land in front of player!
+  const dr = dragons[0];
+  const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+  let lx = player.x + fx * 7.5, lz = player.z + fz * 7.5;
+  let lg = queryGround(lx, lz, false);
+  if (lg.y <= WATER_Y + 0.35 || (lx > -1.5 && lx < 16.5 && lz > -21.0 && lz < 13.0)) {
+    // Fallback to open meadow spot near player
+    lx = player.x; lz = player.z;
+    for (let r = 8; r <= 28; r += 5) {
+      let found = false;
+      for (let a = 0; a < 8; a++) {
+        const ang = player.yaw + a * Math.PI * 0.25;
+        const tx = player.x + Math.sin(ang) * r;
+        const tz = player.z + Math.cos(ang) * r;
+        const tg = queryGround(tx, tz, false);
+        if (tg.y > WATER_Y + 0.35 && !(tx > -1.5 && tx < 16.5 && tz > -21.0 && tz < 13.0)) {
+          lx = tx; lz = tz; lg = tg; found = true; break;
+        }
+      }
+      if (found) break;
+    }
+  }
+  // If dragon is very far (> 140m), bring it closer in the sky so the swoop arrival is fast & dramatic!
+  const dCur = Math.hypot(dr.x - lx, dr.z - lz);
+  if (dCur > 130) {
+    const ang = Math.atan2(dr.x - lx, dr.z - lz);
+    dr.x = lx + Math.sin(ang) * 75;
+    dr.z = lz + Math.cos(ang) * 75;
+    dr.y = Math.max(lg.y + 30, 32);
+  } else if (dr.flightState === 'ground') {
+    dr.y = Math.max(dr.y + 3.5, queryGround(dr.x, dr.z, false).y + 4.0);
+  }
+  dr.flightState = 'summon';
+  dr.summonX = lx;
+  dr.summonZ = lz;
+  dr.summonY = Math.max(lg.y, WATER_Y + 0.4) + 1.15 * dr.scale;
+  dr.foldMix = 0.0;
+  playTone(680, 980, 0.22, 0.06, 'sine');
+  setTimeout(() => playDragonRoar(35), 220);
+  showToast(`🐉 Przywołano smoka (${dr.name}) — nadlatuje do lądowania!`);
+}
+
+function cycleDragonCam() {
+  if (!mountedDragon) return;
+  mountedDragon.camMode = (mountedDragon.camMode + 1) % 3;
+  if (mountedDragon.camMode === 1) {
+    mountedDragon.lookPitch = -0.05;
+  } else {
+    mountedDragon.lookPitch = 0.22;
+  }
+  const names = ['Za smokiem (TPP 360°)', 'Siodło (FPP — z grzbietu)', 'Orbita kinowa (scroll = zoom)'];
+  showToast(`🎥 Kamera smoka: ${names[mountedDragon.camMode]}`);
+}
+
+function triggerDragonFire() {
+  if (!mountedDragon) return;
+  mountedDragon.fireTimer = 1.65;
+  playDragonRoar(10);
+  showToast('🔥 Zionięcie ogniem!');
+}
+
+function toggleDragonGlide() {
+  if (!mountedDragon) return;
+  if (mountedDragon.flightState === 'ground') {
+    showToast('Wzbij się w powietrze [Spacja], aby szybować!');
+    return;
+  }
+  mountedDragon.glideManual = !mountedDragon.glideManual;
+  showToast(mountedDragon.glideManual ? '🌬️ Tryb szybowania: WŁ (rozpostarte skrzydła)' : '🪽 Aktywne uderzenia skrzydeł: WŁ');
+}
+
+function toggleDragonAutoLand() {
+  if (!mountedDragon) return;
+  if (mountedDragon.flightState === 'ground') {
+    showToast('Smok już stoi na ziemi — wciśnij [Spacja], aby wystartować, lub [F]/[R], aby zejść');
+    return;
+  }
+  mountedDragon.autoLand = !mountedDragon.autoLand;
+  if (mountedDragon.autoLand) {
+    mountedDragon.glideManual = false;
+    showToast('🛬 Auto-lądowanie: smok zniża lot i szuka bezpiecznego podłoża...');
+  } else {
+    showToast('🪽 Auto-lądowanie przerwane — wracasz do lotu!');
+  }
+}
+
 function toggleDriveMode() {
+  if (mode === 'dragon') {
+    dismountDragon();
+    return;
+  }
   if (mode === 'walk') {
+    const nearDr = findNearestLandedDragon(8.5);
     const near = findNearestCar(4.8);
+    if (nearDr && (!near || Math.hypot(nearDr.x - player.x, nearDr.z - player.z) < Math.hypot(near.x - player.x, near.z - player.z) + 2.0)) {
+      mountDragon(nearDr);
+      return;
+    }
     if (!near) {
-      showToast('Podejdź bliżej Tesli Model X lub Audi A4 Avant w garażu, aby wsiąść');
+      showToast('Podejdź bliżej auta lub smoka (albo wciśnij [R], aby przywołać smoka!)');
       return;
     }
     car = near;
@@ -5035,18 +5356,25 @@ function toggleDriveMode() {
 
 function syncModeUI() {
   const isD = mode === 'drive';
+  const isDrg = mode === 'dragon';
   const mb = document.getElementById('modeBadge');
-  mb.textContent = isD ? car.shortBadge : 'PIESZO';
-  mb.className = 'badge ' + (isD ? 'badge-drive' : 'badge-walk');
+  mb.textContent = isDrg ? 'SMOK (LOT)' : (isD ? car.shortBadge : 'PIESZO');
+  mb.className = 'badge ' + (isDrg ? 'badge-dragon' : (isD ? 'badge-drive' : 'badge-walk'));
   document.getElementById('carHud').style.display = isD ? 'flex' : 'none';
-  document.getElementById('crosshair').style.display = isD ? 'none' : 'block';
-  document.getElementById('btnCam').style.display = isD ? 'block' : 'none';
+  const dHud = document.getElementById('dragonHud');
+  if (dHud) dHud.style.display = isDrg ? 'flex' : 'none';
+  document.getElementById('crosshair').style.display = (isD || isDrg) ? 'none' : 'block';
+  document.getElementById('btnCam').style.display = (isD || isDrg) ? 'block' : 'none';
   const dtBtn = document.getElementById('btnDriveToggle');
   if (dtBtn) dtBtn.textContent = isD ? '🚶 Pieszo' : '🚗 Auto';
-  document.getElementById('tWalkRow').style.display = isD ? 'none' : 'flex';
+  const drgBtn = document.getElementById('btnDragonToggle');
+  if (drgBtn) drgBtn.textContent = isDrg ? '🚶 Zejdź' : '🐉 Smok';
+  document.getElementById('tWalkRow').style.display = (!isD && !isDrg) ? 'flex' : 'none';
   document.getElementById('tDriveRow').style.display = isD ? 'flex' : 'none';
-  document.getElementById('tBtnF').textContent = isD ? 'F Wysiądź' : 'F Auto';
-  document.getElementById('tBtnE').textContent = isD ? 'G Brama' : 'E Drzwi';
+  const tDrgRow = document.getElementById('tDragonRow');
+  if (tDrgRow) tDrgRow.style.display = isDrg ? 'flex' : 'none';
+  document.getElementById('tBtnF').textContent = isDrg ? 'F Zejdź' : (isD ? 'F Wysiądź' : 'F Auto/Smok');
+  document.getElementById('tBtnE').textContent = isDrg ? 'E Ląduj' : (isD ? 'G Brama' : 'E Drzwi');
   const tagP = document.getElementById('tagPlaid');
   const tagF = document.getElementById('tagFalcon');
   const tBtnF = document.getElementById('tBtnFalcon');
@@ -5249,6 +5577,13 @@ function teleportTo(dest) {
     showToast('🌲 Półwysep — droga na cypel');
     return;
   }
+  if (mode === 'dragon') {
+    if (mountedDragon) {
+      mountedDragon.flightState = 'ground';
+      mountedDragon.fwdSpeed = 0; mountedDragon.vy = 0; mountedDragon.autoLand = false;
+    }
+    mode = 'walk'; syncModeUI();
+  }
   if (mode === 'drive' && dest !== 'driveway' && dest !== 'garage') {
     mode = 'walk'; syncModeUI();
   }
@@ -5284,6 +5619,21 @@ function teleportTo(dest) {
     player.x = 2.75; player.z = 108.0; player.y = queryGround(2.75, 108.0, false).y;
     player.floor = 0; player.yaw = 0.0; player.pitch = -0.05;
     showToast('⚓ Pomost nad Jeziorem Borzechowskim');
+  } else if (dest === 'dragon_pad') {
+    const dr = dragons[0];
+    if (dr.flightState !== 'ground') {
+      const gx = -7.5, gz = -42.5;
+      const gPad = queryGround(gx, gz, false);
+      dr.x = gx; dr.z = gz; dr.y = gPad.y + 1.15 * dr.scale;
+      dr.yaw = 0.35; dr.pitch = 0; dr.roll = 0;
+      dr.flightState = 'ground'; dr.foldMix = 1.0; dr.fwdSpeed = 0; dr.vy = 0;
+    }
+    const px = dr.x + 4.8, pz = dr.z + 4.2;
+    player.x = px; player.z = pz; player.y = queryGround(px, pz, false).y;
+    player.floor = 0;
+    player.yaw = Math.atan2(dr.x - px, dr.z - pz);
+    player.pitch = 0.04;
+    showToast('🐉 Polana Smoka — podejdź i wciśnij [F] lub [R], aby dosiąść smoka!');
   } else if (dest === 'deer_meadow') {
     player.x = -12.0; player.z = -36.5; player.y = queryGround(-12.0, -36.5, false).y;
     player.floor = 0; player.yaw = -2.85; player.pitch = 0.08;
@@ -5304,11 +5654,16 @@ document.getElementById('btnDriveToggle').addEventListener('click', () => {
   toggleDriveMode();
   setHelpMenuOpen(false);
 });
+document.getElementById('btnDragonToggle').addEventListener('click', () => {
+  initAudio();
+  toggleOrSummonDragon();
+  setHelpMenuOpen(false);
+});
 document.getElementById('btnTp').addEventListener('click', () => document.getElementById('tpMenu').classList.toggle('open'));
 document.querySelectorAll('.tp-item').forEach(b => b.addEventListener('click', () => { initAudio(); teleportTo(b.dataset.tp); }));
 document.getElementById('btnTime').addEventListener('click', () => { initAudio(); cycleTimeOfDay(); });
 document.getElementById('btnLights').addEventListener('click', () => { initAudio(); cycleIndoorLights(); });
-document.getElementById('btnCam').addEventListener('click', () => { initAudio(); cycleCarCam(); });
+document.getElementById('btnCam').addEventListener('click', () => { initAudio(); if (mode === 'dragon') cycleDragonCam(); else cycleCarCam(); });
 document.getElementById('btnGarage').addEventListener('click', () => { initAudio(); toggleGarageDoor(); });
 document.getElementById('btnAudio').addEventListener('click', () => { initAudio(); toggleAudio(); });
 document.getElementById('btnQual').addEventListener('click', () => { initAudio(); cycleQualityMode(); });
@@ -5767,8 +6122,8 @@ function drawMinimap() {
   if (minimapCollapsed) return;
   const W = mmCanvas.width, H = mmCanvas.height;
   const uiSc = minimapExpanded ? 1.55 : 1.0;
-  const cx = mode === 'drive' ? car.x : player.x;
-  const cz = mode === 'drive' ? car.z : player.z;
+  const cx = (mode === 'dragon' && mountedDragon) ? mountedDragon.x : (mode === 'drive' ? car.x : player.x);
+  const cz = (mode === 'dragon' && mountedDragon) ? mountedDragon.z : (mode === 'drive' ? car.z : player.z);
   const half = MINIMAP_SCALES[minimapScaleIdx];
   const sc = W / (2 * half);
   const toX = x => W * 0.5 + (x - cx) * sc;
@@ -5883,19 +6238,50 @@ function drawMinimap() {
     mmCtx.fill();
   }
 
-  // Flying dragons on minimap (winged orange chevrons)
+  // Flying & landed dragons on minimap (mounted = bright emerald + look cone; landed = teal diamond; wild = orange chevron)
   for (const dr of dragons) {
     const dx = toX(dr.x), dy = toY(dr.z);
     if (dx < -16 || dx > W + 16 || dy < -16 || dy > H + 16) continue;
+    const isMounted = (mode === 'dragon' && dr === mountedDragon);
     mmCtx.save();
     mmCtx.translate(dx, dy);
     mmCtx.rotate(-dr.yaw);
     mmCtx.scale(uiSc, uiSc);
-    mmCtx.strokeStyle = '#fb923c';
-    mmCtx.lineWidth = 1.8;
-    mmCtx.beginPath();
-    mmCtx.moveTo(-5.5, -2); mmCtx.lineTo(0, 3.5); mmCtx.lineTo(5.5, -2);
-    mmCtx.stroke();
+    if (isMounted) {
+      // Look direction cone
+      mmCtx.save();
+      mmCtx.rotate(-dr.lookYaw);
+      mmCtx.fillStyle = 'rgba(52, 211, 153, 0.22)';
+      mmCtx.beginPath();
+      mmCtx.moveTo(0, 0);
+      mmCtx.arc(0, 0, 16, Math.PI * 0.5 - 0.42, Math.PI * 0.5 + 0.42);
+      mmCtx.closePath();
+      mmCtx.fill();
+      mmCtx.restore();
+      mmCtx.strokeStyle = '#34d399';
+      mmCtx.fillStyle = '#fde047';
+      mmCtx.lineWidth = 2.4;
+      mmCtx.beginPath();
+      mmCtx.moveTo(-7, -3); mmCtx.lineTo(0, 5.5); mmCtx.lineTo(7, -3);
+      mmCtx.stroke();
+      mmCtx.beginPath();
+      mmCtx.arc(0, 1, 2.3, 0, Math.PI * 2);
+      mmCtx.fill();
+    } else if (dr.flightState === 'ground') {
+      mmCtx.fillStyle = '#10b981';
+      mmCtx.strokeStyle = '#fef08a';
+      mmCtx.lineWidth = 1.4;
+      mmCtx.beginPath();
+      mmCtx.moveTo(0, 5); mmCtx.lineTo(4.5, 0); mmCtx.lineTo(0, -5); mmCtx.lineTo(-4.5, 0);
+      mmCtx.closePath();
+      mmCtx.fill(); mmCtx.stroke();
+    } else {
+      mmCtx.strokeStyle = '#fb923c';
+      mmCtx.lineWidth = 1.8;
+      mmCtx.beginPath();
+      mmCtx.moveTo(-5.5, -2); mmCtx.lineTo(0, 3.5); mmCtx.lineTo(5.5, -2);
+      mmCtx.stroke();
+    }
     mmCtx.restore();
   }
 
@@ -6248,11 +6634,43 @@ const dragons = [
   },
 ];
 
-// Initialize exact dragon starting positions on their flight paths
-for (const dr of dragons) {
-  const tx = dr.cx + Math.cos(dr.ang) * dr.rx;
-  const tz = dr.cz + (dr.fig8 ? Math.sin(dr.ang * 2.0) * dr.rz * 0.72 : Math.sin(dr.ang) * dr.rz);
-  dr.x = tx; dr.z = tz; dr.y = dr.altBase;
+// Initialize exact dragon starting positions + mount/flight physics state
+for (let di = 0; di < dragons.length; di++) {
+  const dr = dragons[di];
+  dr.flightState = 'ai'; // 'ai' | 'summon' | 'ground' | 'takeoff' | 'flying' | 'landing'
+  dr.foldMix = 0.0;
+  dr.fwdSpeed = dr.speed;
+  dr.vy = 0.0;
+  dr.wingBobY = 0.0;
+  dr.wingLiftPulse = 0.0;
+  dr.lastFlapCos = 1.0;
+  dr.heaveY = 0.0;
+  dr.pitchBob = 0.0;
+  dr.glideManual = false;
+  dr.autoLand = false;
+  dr.camMode = 0; // 0 = TPP Chase 360° Free-Look, 1 = Saddle FPP Free-Look, 2 = Orbit
+  dr.lookYaw = 0.0;
+  dr.lookPitch = 0.22;
+  dr.orbitDist = 14.5;
+  dr.camX = 0; dr.camY = 10; dr.camZ = 0;
+  dr.summonX = 0; dr.summonY = 0; dr.summonZ = 0;
+  if (di === 0) {
+    // Dragon #0 starts perched & ready to mount on the open meadow right across the front road!
+    const px = -7.5, pz = -42.5;
+    const gStart = queryGround(px, pz, false);
+    dr.x = px; dr.z = pz;
+    dr.y = Math.max(gStart.y, WATER_Y + 0.4) + 1.15 * dr.scale;
+    dr.yaw = 0.35;
+    dr.pitch = 0.0;
+    dr.roll = 0.0;
+    dr.flightState = 'ground';
+    dr.foldMix = 1.0;
+    dr.fwdSpeed = 0.0;
+  } else {
+    const tx = dr.cx + Math.cos(dr.ang) * dr.rx;
+    const tz = dr.cz + (dr.fig8 ? Math.sin(dr.ang * 2.0) * dr.rz * 0.72 : Math.sin(dr.ang) * dr.rz);
+    dr.x = tx; dr.z = tz; dr.y = dr.altBase;
+  }
 }
 
 // 28 Wild European Red/Roe Deer in 9 natural herds across Radziejewo & the peninsula
@@ -6379,14 +6797,313 @@ function pickDeerWaypoint(d) {
   d.wayX = d.homeX; d.wayZ = d.homeZ;
 }
 
+function spawnDragonFire(dr, curSpd, dt) {
+  if (fireParticles.length >= 64) return;
+  if (Math.random() < dt * 32.0) {
+    const cp = Math.cos(dr.pitch);
+    const fx = Math.sin(dr.yaw) * cp, fy = -Math.sin(dr.pitch), fz = Math.cos(dr.yaw) * cp;
+    const mouthDist = 4.65 * dr.scale;
+    fireParticles.push({
+      x: dr.x + fx * mouthDist,
+      y: dr.y + dr.heaveY + fy * mouthDist + 0.45 * dr.scale,
+      z: dr.z + fz * mouthDist,
+      vx: fx * (curSpd + 18.0) + (Math.random() - 0.5) * 3.2,
+      vy: fy * (curSpd + 18.0) - 2.0 + (Math.random() - 0.5) * 2.4,
+      vz: fz * (curSpd + 18.0) + (Math.random() - 0.5) * 3.2,
+      life: 0.0,
+      maxLife: 0.58 + Math.random() * 0.35,
+      sc: (0.48 + Math.random() * 0.36) * dr.scale,
+    });
+  }
+}
+
+function updateMountedDragon(dr, dt, nowSec) {
+  const fwdIn = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) + touchMoveY;
+  const turnIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - touchMoveX;
+  const climbIn = (keys['Space'] || touchAscend) ? 1 : 0;
+  const descIn = (keys['ControlLeft'] || keys['ControlRight'] || keys['KeyZ'] || touchDescend) ? 1 : 0;
+  const boostIn = (keys['ShiftLeft'] || keys['ShiftRight'] || touchSprint || touchBoost) ? 1 : 0;
+
+  const gInfo = queryGround(dr.x, dr.z, false);
+  const dryGround = gInfo.y > WATER_Y + 0.25;
+  const groundSurfY = Math.max(gInfo.y, WATER_Y);
+  const groundRestY = groundSurfY + 1.15 * dr.scale;
+  const agl = dr.y - groundRestY;
+
+  // Cancel auto-land if player actively climbs or pushes forward hard
+  if (dr.autoLand && (climbIn > 0 || boostIn > 0)) {
+    dr.autoLand = false;
+  }
+
+  // ---- STATE 1: GROUNDED (Perched / Walking on Terrain) ----
+  if (dr.flightState === 'ground') {
+    dr.foldMix = lerp(dr.foldMix, 1.0, 1.0 - Math.exp(-dt * 4.2));
+    dr.glideMix = lerp(dr.glideMix, 0.0, 1.0 - Math.exp(-dt * 4.0));
+    dr.pitch = lerp(dr.pitch, 0.0, 1.0 - Math.exp(-dt * 5.0));
+    dr.roll = lerp(dr.roll, 0.0, 1.0 - Math.exp(-dt * 6.0));
+    dr.vy = 0;
+    dr.wingLiftPulse = lerp(dr.wingLiftPulse, 0, 1.0 - Math.exp(-dt * 6.0));
+    dr.heaveY = Math.sin(nowSec * 1.65) * 0.06 * dr.scale; // calm breathing
+    dr.pitchBob = Math.sin(nowSec * 1.65 - 0.5) * 0.015;
+    dr.tailPhase += 1.2 * dt;
+
+    // Slow ground walk & turn
+    if (Math.abs(turnIn) > 0.04) {
+      dr.yaw = wrapAngle(dr.yaw + turnIn * 1.35 * dt);
+    }
+    const tgtWalk = clamp(fwdIn, -0.5, 1.0) * (boostIn ? 6.5 : 3.8);
+    dr.fwdSpeed = lerp(dr.fwdSpeed, tgtWalk, 1.0 - Math.exp(-dt * 5.5));
+    if (Math.abs(dr.fwdSpeed) > 0.08) {
+      const nx = dr.x + Math.sin(dr.yaw) * dr.fwdSpeed * dt;
+      const nz = dr.z + Math.cos(dr.yaw) * dr.fwdSpeed * dt;
+      const ng = queryGround(nx, nz, false);
+      if (ng.y > WATER_Y + 0.15) {
+        dr.x = clamp(nx, -620, 620);
+        dr.z = clamp(nz, -600, 480);
+      }
+      dr.heaveY += Math.abs(Math.sin(nowSec * 6.5)) * 0.12 * dr.scale;
+    }
+    const gNow = queryGround(dr.x, dr.z, false);
+    dr.y = lerp(dr.y, Math.max(gNow.y, WATER_Y + 0.2) + 1.15 * dr.scale, 1.0 - Math.exp(-dt * 12.0));
+
+    // TAKEOFF trigger!
+    if (climbIn > 0) {
+      dr.flightState = 'takeoff';
+      dr.vy = 7.8;
+      dr.fwdSpeed = Math.max(dr.fwdSpeed, 11.5);
+      dr.flapPhase = 0.25; // start right at top of wingstroke for an immediate powerful downstroke!
+      dr.lastFlapCos = 1.0;
+      dr.glideManual = false;
+      dr.autoLand = false;
+      playDragonRoar(14);
+      playWingFlapSound(1.35);
+      showToast('🪽 Wzlot! Rozglądaj się myszą • [Spacja] w górę • [Ctrl]/[Z] w dół • [E] lądowanie');
+    }
+  } else {
+    // ---- STATE 2: AIRBORNE (Takeoff, Flying, Gliding, Landing Flare) ----
+    dr.foldMix = lerp(dr.foldMix, 0.0, 1.0 - Math.exp(-dt * 5.2));
+    if (dr.flightState === 'takeoff' && agl > 5.5) {
+      dr.flightState = 'flying';
+    }
+
+    // Steering & aerodynamic banking
+    const turnRate = (dr.fwdSpeed < 6.0 ? 1.45 : 1.15) * (boostIn ? 1.15 : 1.0);
+    dr.yaw = wrapAngle(dr.yaw + turnIn * turnRate * dt);
+    const tgtRoll = clamp(turnIn * (0.42 + clamp(dr.fwdSpeed / 36.0, 0, 0.28)), -0.68, 0.68);
+    dr.roll = lerp(dr.roll, tgtRoll, 1.0 - Math.exp(-dt * 4.2));
+
+    // Airspeed control
+    let tgtSpeed = 16.5;
+    if (dr.autoLand) {
+      tgtSpeed = clamp(agl * 1.1, 3.2, 13.0);
+    } else if (fwdIn > 0.05) {
+      tgtSpeed = boostIn ? 38.0 : 25.5;
+    } else if (fwdIn < -0.05) {
+      tgtSpeed = 2.5; // slow hover-flapping!
+    } else if (dr.glideManual) {
+      tgtSpeed = 22.0;
+    } else {
+      tgtSpeed = 15.5;
+    }
+    dr.fwdSpeed = lerp(dr.fwdSpeed, tgtSpeed, 1.0 - Math.exp(-dt * (fwdIn < -0.05 ? 3.2 : 1.9)));
+
+    // Determine whether actively flapping or gliding/soaring
+    const isClimbing = climbIn > 0 || dr.flightState === 'takeoff';
+    const isDescending = descIn > 0 || dr.autoLand;
+    const isHovering = dr.fwdSpeed < 7.5;
+    const wantGlide = (dr.glideManual && !isClimbing && !isHovering && !dr.autoLand && agl > 8.0) ? 1.0 : 0.0;
+    dr.glideMix = lerp(dr.glideMix, wantGlide, 1.0 - Math.exp(-dt * 3.0));
+    const flapStrength = 1.0 - dr.glideMix;
+
+    // Wingbeat frequency: faster during takeoff, climbing, hovering, or sprinting!
+    const effort = isClimbing ? 1.32 : (isHovering ? 1.24 : (boostIn ? 1.18 : (isDescending ? 0.72 : 1.0)));
+    const beatRate = 3.55 * effort * (1.0 - dr.glideMix * 0.75);
+    dr.flapPhase += beatRate * dt;
+    dr.tailPhase += (2.5 + flapStrength * 1.6) * dt;
+
+    // REALISTIC AERODYNAMIC WINGBEAT LIFT & VERTICAL OSCILLATION!
+    // beat = wing elevation (+1 = wings high, -1 = wings low)
+    // dBeat = vertical wing velocity (< 0 during POWER DOWNSTROKE -> strong upward lift!)
+    const p = dr.flapPhase;
+    const beat = Math.sin(p) + 0.18 * Math.sin(2.0 * p);
+    const dBeat = Math.cos(p) + 0.36 * Math.cos(2.0 * p);
+
+    // Trigger synchronized leathery wing-whoosh sound right as downstroke begins!
+    const curCos = Math.cos(p);
+    if (flapStrength > 0.35 && dr.lastFlapCos >= 0 && curCos < 0) {
+      playWingFlapSound(effort * flapStrength);
+    }
+    dr.lastFlapCos = curCos;
+
+    // Downstroke produces a crisp upward lift pulse; upstroke lets gravity settle the body downward!
+    const downstroke = Math.max(0.0, -dBeat); // 0 on upstroke, peaks ~1.36 on downstroke
+    const upstroke = Math.max(0.0, dBeat);
+    dr.wingLiftPulse = lerp(dr.wingLiftPulse, clamp(downstroke * flapStrength * effort * 0.78, 0, 1), 1.0 - Math.exp(-dt * 12.0));
+
+    // Target vertical velocity from pilot input
+    let desiredVy = 0.0;
+    if (dr.flightState === 'takeoff') {
+      desiredVy = 6.8;
+    } else if (dr.autoLand) {
+      if (!dryGround && agl < 7.0) {
+        desiredVy = 0.0; // hold altitude over water while looking for shore
+      } else {
+        desiredVy = -clamp(agl * 0.52, 2.0, 9.5);
+      }
+    } else if (climbIn > 0) {
+      desiredVy = boostIn ? 12.5 : 8.2;
+    } else if (descIn > 0) {
+      desiredVy = boostIn ? -15.0 : -8.8;
+    } else if (dr.glideMix > 0.5) {
+      desiredVy = -1.15; // realistic gentle glide sink rate
+    }
+
+    // Physical wingbeat vertical force: gravity pulls down between beats, downstroke lifts up!
+    // Net average lift tracks desiredVy, while each individual wingbeat creates real ±up/down motion!
+    const gravityPull = 7.4 * flapStrength * (isHovering ? 1.25 : 1.0);
+    const downstrokeLift = downstroke * 16.8 * flapStrength * (isHovering ? 1.25 : 1.0);
+    const strokeAccel = downstrokeLift - gravityPull - upstroke * 2.2 * flapStrength;
+
+    // Blend pilot climb/descend command with real rhythmic wingbeat acceleration
+    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * 2.1));
+    dr.vy += strokeAccel * dt * 0.62;
+    dr.vy = clamp(dr.vy, -18.0, 16.0);
+
+    // Move dragon in 3D space
+    const horizSpd = dr.fwdSpeed;
+    dr.x = clamp(dr.x + Math.sin(dr.yaw) * horizSpd * dt, -620, 620);
+    dr.z = clamp(dr.z + Math.cos(dr.yaw) * horizSpd * dt, -600, 480);
+    dr.y += dr.vy * dt;
+
+    // Ceiling clamp
+    if (dr.y > 235.0) { dr.y = 235.0; dr.vy = Math.min(dr.vy, 0); }
+
+    // Counter-phase elastic body heave & pitch bob synchronized to wing position!
+    const heaveAmp = (isHovering ? 0.68 : 0.48) * flapStrength * dr.scale;
+    dr.heaveY = -beat * heaveAmp;
+    dr.pitchBob = Math.cos(p) * (isHovering ? 0.085 : 0.060) * flapStrength;
+
+    // Natural pitch angle (nose up when climbing/flaring, nose down when diving)
+    let tgtPitch = clamp(-Math.atan2(dr.vy, Math.max(8.0, horizSpd)), -0.44, 0.48);
+    if ((dr.autoLand || descIn > 0) && dryGround && agl < 5.5) {
+      // Realistic landing flare: nose pitches up slightly to brake before touchdown!
+      tgtPitch = -0.18;
+      dr.fwdSpeed = lerp(dr.fwdSpeed, 3.0, 1.0 - Math.exp(-dt * 3.5));
+    }
+    dr.pitch = lerp(dr.pitch, tgtPitch, 1.0 - Math.exp(-dt * 3.8));
+
+    // Terrain clearance, water skimming & smooth touchdown landing!
+    const gAfter = queryGround(dr.x, dr.z, false);
+    const isOverWater = gAfter.y <= WATER_Y + 0.25;
+    const minWaterY = WATER_Y + 2.6 * dr.scale;
+    const landY = gAfter.y + 1.15 * dr.scale;
+
+    if (isOverWater) {
+      if (dr.y < minWaterY) {
+        dr.y = minWaterY;
+        dr.vy = Math.max(0.5, dr.vy);
+        if (dr.autoLand) {
+          dr.autoLand = false;
+          showToast('🌊 Nad jeziorem nie można wylądować — leć nad brzeg!');
+        }
+      }
+    } else if (dr.y <= landY + 0.15) {
+      dr.y = landY;
+      if (dr.vy <= 1.2 || dr.autoLand || descIn > 0) {
+        dr.flightState = 'ground';
+        dr.vy = 0;
+        dr.fwdSpeed = Math.min(dr.fwdSpeed, 3.0);
+        dr.autoLand = false;
+        dr.glideManual = false;
+        playDragonLandSound();
+        showToast('🛬 Wylądowano! Wciśnij [F]/[R], aby zejść, lub [Spacja], aby znów wystartować');
+      } else {
+        dr.vy = Math.max(0, dr.vy);
+      }
+    }
+  }
+
+  // Keep player coordinates synced to dragon's back (for zones, lighting, audio, etc.)
+  player.x = dr.x;
+  player.y = dr.y + dr.heaveY + 1.0 * dr.scale;
+  player.z = dr.z;
+  player.floor = 0;
+
+  // Fire breath while mounted
+  if (dr.fireTimer > 0) {
+    dr.fireTimer -= dt;
+    dr.jawAmt = lerp(dr.jawAmt, 1.0, 1.0 - Math.exp(-dt * 8.0));
+    spawnDragonFire(dr, dr.fwdSpeed, dt);
+  } else {
+    dr.jawAmt = lerp(dr.jawAmt, 0.0, 1.0 - Math.exp(-dt * 4.5));
+  }
+}
+
 function updateDragons(dt, nowSec) {
   if (dragonRoarCooldown > 0) dragonRoarCooldown -= dt;
-  const vx = mode === 'drive' ? car.x : player.x;
-  const vy = mode === 'drive' ? car.y : player.y;
-  const vz = mode === 'drive' ? car.z : player.z;
+  const vx = (mode === 'dragon' && mountedDragon) ? mountedDragon.x : (mode === 'drive' ? car.x : player.x);
+  const vy = (mode === 'dragon' && mountedDragon) ? mountedDragon.y : (mode === 'drive' ? car.y : player.y);
+  const vz = (mode === 'dragon' && mountedDragon) ? mountedDragon.z : (mode === 'drive' ? car.z : player.z);
 
   for (let i = 0; i < dragons.length; i++) {
     const dr = dragons[i];
+
+    // 1. Player-mounted dragon
+    if (mode === 'dragon' && dr === mountedDragon) {
+      updateMountedDragon(dr, dt, nowSec);
+      continue;
+    }
+
+    // 2. Perched / waiting on ground
+    if (dr.flightState === 'ground') {
+      dr.foldMix = lerp(dr.foldMix, 1.0, 1.0 - Math.exp(-dt * 3.5));
+      dr.glideMix = 0.0;
+      dr.pitch = lerp(dr.pitch, 0.0, 1.0 - Math.exp(-dt * 4.0));
+      dr.roll = lerp(dr.roll, 0.0, 1.0 - Math.exp(-dt * 4.0));
+      dr.heaveY = Math.sin(nowSec * 1.6 + i) * 0.06 * dr.scale;
+      dr.pitchBob = Math.sin(nowSec * 1.6 + i - 0.4) * 0.014;
+      dr.tailPhase += 1.15 * dt;
+      dr.jawAmt = lerp(dr.jawAmt, 0.0, 1.0 - Math.exp(-dt * 4.0));
+      const gGround = queryGround(dr.x, dr.z, false);
+      dr.y = Math.max(gGround.y, WATER_Y + 0.2) + 1.15 * dr.scale;
+      continue;
+    }
+
+    // 3. Summoned dragon swooping down to land in front of player!
+    if (dr.flightState === 'summon') {
+      dr.foldMix = lerp(dr.foldMix, 0.0, 1.0 - Math.exp(-dt * 4.0));
+      const sdx = dr.summonX - dr.x, sdz = dr.summonZ - dr.z, sdy = dr.summonY - dr.y;
+      const hDist = Math.hypot(sdx, sdz);
+      if (hDist < 2.6 && Math.abs(sdy) < 2.0) {
+        dr.x = dr.summonX; dr.z = dr.summonZ; dr.y = dr.summonY;
+        dr.flightState = 'ground';
+        dr.fwdSpeed = 0; dr.vy = 0;
+        playDragonLandSound();
+        showToast(`🐉 ${dr.name} wylądował! Podejdź i wciśnij [F] lub [R], aby dosiąść`);
+        continue;
+      }
+      const desYaw = Math.atan2(sdx, sdz);
+      const yDiff = wrapAngle(desYaw - dr.yaw);
+      dr.yaw = wrapAngle(dr.yaw + clamp(yDiff, -2.4 * dt, 2.4 * dt));
+      dr.roll = lerp(dr.roll, clamp(-yDiff * 0.65, -0.55, 0.55), 1.0 - Math.exp(-dt * 4.0));
+      const approachSpd = clamp(hDist * 0.95, 5.5, 28.0);
+      const tgtAlt = dr.summonY + clamp((hDist - 6.0) * 0.32, 0.0, 26.0);
+      const dyStep = tgtAlt - dr.y;
+      dr.x += Math.sin(dr.yaw) * approachSpd * dt;
+      dr.z += Math.cos(dr.yaw) * approachSpd * dt;
+      dr.y += clamp(dyStep * 1.9, -12.0, 10.0) * dt;
+      dr.pitch = lerp(dr.pitch, clamp(-Math.atan2(dyStep, Math.max(4.0, hDist)), -0.35, 0.35), 1.0 - Math.exp(-dt * 4.0));
+      dr.glideMix = lerp(dr.glideMix, hDist > 26 ? 0.55 : 0.0, 1.0 - Math.exp(-dt * 3.0));
+      dr.flapPhase += 3.8 * dt;
+      dr.tailPhase += 3.2 * dt;
+      const beatS = Math.sin(dr.flapPhase) + 0.18 * Math.sin(2.0 * dr.flapPhase);
+      dr.heaveY = -beatS * 0.45 * (1.0 - dr.glideMix) * dr.scale;
+      dr.pitchBob = Math.cos(dr.flapPhase) * 0.055 * (1.0 - dr.glideMix);
+      continue;
+    }
+
+    // 4. Autonomous patrolling wild dragons
+    dr.foldMix = 0.0;
     dr.stateTimer -= dt;
     if (dr.stateTimer <= 0) {
       const r = Math.random();
@@ -6462,6 +7179,9 @@ function updateDragons(dt, nowSec) {
     const beatRate = dr.flapSpeed * (climbing ? 1.22 : 1.0) * (1.0 - dr.glideMix * 0.68);
     dr.flapPhase += beatRate * dt;
     dr.tailPhase += (2.4 + (1.0 - dr.glideMix) * 1.4) * dt;
+    const aiBeat = Math.sin(dr.flapPhase) + 0.16 * Math.sin(2.0 * dr.flapPhase);
+    dr.heaveY = -aiBeat * 0.44 * (1.0 - dr.glideMix) * dr.scale;
+    dr.pitchBob = Math.cos(dr.flapPhase) * 0.06 * (1.0 - dr.glideMix);
 
     // Jaw & Fire breath stream
     if (dr.fireTimer > 0) {
@@ -6503,20 +7223,24 @@ function updateDragons(dt, nowSec) {
 }
 
 function renderDragon(dr, passGlass, camX = 0, camZ = 0, maxDist = 280.0) {
+  const isMounted = (mode === 'dragon' && dr === mountedDragon);
   const ddx = dr.x - camX, ddz = dr.z - camZ;
   const dd2 = ddx*ddx + ddz*ddz;
-  if (dd2 > maxDist * maxDist) return;
-  if (!inViewFrustum(ddx, ddz, dd2, 16.0)) return;
+  if (!isMounted) {
+    if (dd2 > maxDist * maxDist) return;
+    if (!inViewFrustum(ddx, ddz, dd2, 16.0)) return;
+  }
   const s = dr.scale;
   const gMix = dr.glideMix;
+  const fMix = dr.foldMix || 0.0;
   const p = dr.flapPhase;
   // Asymmetric aerodynamic wingbeat: crisp power downstroke, swept upstroke
-  const beat = Math.sin(p) + 0.16 * Math.sin(2.0 * p);
-  const beatLag = Math.sin(p - 0.85) + 0.14 * Math.sin(2.0 * (p - 0.85));
+  const beat = Math.sin(p) + 0.18 * Math.sin(2.0 * p);
+  const beatLag = Math.sin(p - 0.85) + 0.15 * Math.sin(2.0 * (p - 0.85));
 
-  // Subtle counter-phase body heave when wings push down against the air!
-  const heaveY = -beat * 0.28 * (1.0 - gMix) * s;
-  const pitchBob = Math.cos(p) * 0.055 * (1.0 - gMix);
+  // Counter-phase body heave & pitch bob from wingbeat lift cycle
+  const heaveY = (dr.heaveY !== undefined) ? dr.heaveY : (-beat * 0.42 * (1.0 - gMix) * (1.0 - fMix) * s);
+  const pitchBob = (dr.pitchBob !== undefined) ? dr.pitchBob : (Math.cos(p) * 0.06 * (1.0 - gMix) * (1.0 - fMix));
 
   const mBase = mat4Mul(
     mat4T(dr.x, dr.y + heaveY, dr.z),
@@ -6536,8 +7260,9 @@ function renderDragon(dr, passGlass, camX = 0, camZ = 0, maxDist = 280.0) {
     drawBuf(dragonBuf.body, mBase, 0, 0, 0, tR, tG, tB);
 
     // 2. Articulated 2-segment neck + head + glowing eyes + hinged jaw
-    const neckPitch1 = -0.10 - dr.pitch * 0.35 + Math.sin(p) * 0.05 * (1.0 - gMix);
-    const neckYaw1 = clamp(-dr.roll * 0.32, -0.28, 0.28);
+    const neckPitchFlight = -0.10 - dr.pitch * 0.35 + Math.sin(p) * 0.055 * (1.0 - gMix);
+    const neckPitch1 = lerp(neckPitchFlight, -0.28 + Math.sin(dr.tailPhase * 0.7) * 0.03, fMix);
+    const neckYaw1 = lerp(clamp(-dr.roll * 0.32, -0.28, 0.28), Math.sin(dr.tailPhase * 0.5) * 0.14, fMix);
     const mN1 = mat4Mul(mBase, mat4Mul(mat4T(0, 0.26, 1.48), mat4Mul(mat4RY(neckYaw1), mat4RX(neckPitch1))));
     drawBuf(dragonBuf.neck1, mN1, 0, 0, 0, tR, tG, tB);
 
@@ -6554,11 +7279,14 @@ function renderDragon(dr, passGlass, camX = 0, camZ = 0, maxDist = 280.0) {
     const mJaw = mat4Mul(mHead, mat4Mul(mat4T(0, -0.08, 0.15), mat4RX(0.06 + dr.jawAmt * 0.56)));
     drawBuf(dragonBuf.jaw, mJaw, 0, 0, 0, tR, tG, tB);
 
-    // 3. Multi-jointed Bat-Like Wings (Inner Arm + Lagged Whipping Outer Wing!)
-    const glideDihedral = 0.14 + Math.sin(dr.tailPhase * 0.45) * 0.04;
-    const innerFlap = lerp(beat * 0.62, glideDihedral, gMix);
-    const outerFlap = lerp(beatLag * 0.68 - 0.12, -0.08 + Math.sin(dr.tailPhase * 0.45 - 0.6) * 0.05, gMix);
-    const wingSweep = lerp(Math.cos(p) * 0.14, -0.10 - dr.swoopDepth * 0.28, gMix);
+    // 3. Multi-jointed Bat-Like Wings (Inner Arm + Lagged Whipping Outer Wing + Ground Folding!)
+    const glideDihedral = 0.16 + Math.sin(dr.tailPhase * 0.45) * 0.04;
+    const airInner = lerp(beat * 0.66, glideDihedral, gMix);
+    const airOuter = lerp(beatLag * 0.72 - 0.12, -0.08 + Math.sin(dr.tailPhase * 0.45 - 0.6) * 0.05, gMix);
+    const airSweep = lerp(Math.cos(p) * 0.16, -0.10 - dr.swoopDepth * 0.28, gMix);
+    const innerFlap = lerp(airInner, 0.32 + Math.sin(dr.tailPhase * 0.6) * 0.03, fMix);
+    const outerFlap = lerp(airOuter, -1.32, fMix);
+    const wingSweep = lerp(airSweep, -0.82, fMix);
 
     // Left Wing (+X): +RZ lifts up, -RY sweeps back
     const mWL1 = mat4Mul(mBase, mat4Mul(mat4T(0.55, 0.24, 0.55), mat4Mul(mat4RY(-wingSweep), mat4RZ(innerFlap))));
@@ -6710,22 +7438,23 @@ function updateDeers(dt) {
   if (deerSoundCooldown > 0) deerSoundCooldown -= dt;
 
   const isDrive = (mode === 'drive');
-  const px = isDrive ? car.x : player.x;
-  const py = isDrive ? car.y : player.y;
-  const pz = isDrive ? car.z : player.z;
-  const playerSprint = !isDrive && (keys['ShiftLeft'] || keys['ShiftRight'] || touchSprint);
+  const isDrg = (mode === 'dragon' && mountedDragon);
+  const px = isDrg ? mountedDragon.x : (isDrive ? car.x : player.x);
+  const py = isDrg ? mountedDragon.y : (isDrive ? car.y : player.y);
+  const pz = isDrg ? mountedDragon.z : (isDrive ? car.z : player.z);
+  const playerSprint = !isDrive && !isDrg && (keys['ShiftLeft'] || keys['ShiftRight'] || touchSprint);
   const carSpd = Math.abs(car.speed);
 
-  // Dynamic perception radii (realistic wild deer sensitivity!)
-  const alertRadius = isDrive ? (36.0 + clamp(carSpd * 0.9, 0, 22)) : (playerSprint ? 32.0 : 23.0);
-  const fleeRadius  = isDrive ? (24.0 + clamp(carSpd * 0.75, 0, 18)) : (playerSprint ? 21.0 : 14.5);
-  const safeRadius  = isDrive ? 62.0 : 46.0;
+  // Dynamic perception radii (wild deer also flee if a dragon swoops low overhead!)
+  const alertRadius = isDrg ? 48.0 : (isDrive ? (36.0 + clamp(carSpd * 0.9, 0, 22)) : (playerSprint ? 32.0 : 23.0));
+  const fleeRadius  = isDrg ? 32.0 : (isDrive ? (24.0 + clamp(carSpd * 0.75, 0, 18)) : (playerSprint ? 21.0 : 14.5));
+  const safeRadius  = isDrg ? 68.0 : (isDrive ? 62.0 : 46.0);
 
   for (let i = 0; i < deers.length; i++) {
     const d = deers[i];
     const distP = Math.hypot(d.x - px, d.z - pz);
     if (distP > 175.0 && d.state !== 'flee') continue;
-    const sameElev = Math.abs(d.y - py) < 12.0;
+    const sameElev = Math.abs(d.y - py) < (isDrg ? 26.0 : 12.0);
 
     // 1. Threat detection -> Alert or Immediate Flee!
     if (sameElev && distP < fleeRadius) {
@@ -7251,11 +7980,12 @@ function pickPlaySpotNear(p, tx, tz) {
 
 function updatePets(dt) {
   const isDrive = (mode === 'drive');
-  const tx = isDrive ? car.x : player.x;
-  const ty = isDrive ? car.y : player.y;
-  const tz = isDrive ? car.z : player.z;
-  const tyaw = isDrive ? car.yaw : player.yaw;
-  const tfloor = isDrive ? 0 : player.floor;
+  const isDrg = (mode === 'dragon' && mountedDragon);
+  const tx = isDrg ? mountedDragon.x : (isDrive ? car.x : player.x);
+  const ty = isDrg ? queryGround(mountedDragon.x, mountedDragon.z, false).y : (isDrive ? car.y : player.y);
+  const tz = isDrg ? mountedDragon.z : (isDrive ? car.z : player.z);
+  const tyaw = isDrg ? mountedDragon.yaw : (isDrive ? car.yaw : player.yaw);
+  const tfloor = (isDrive || isDrg) ? 0 : player.floor;
 
   // Measure whether player/car is moving or stopped
   const movedDist = Math.hypot(tx - prevTargetX, tz - prevTargetZ);
@@ -8141,6 +8871,48 @@ function frame(now) {
     eye = [ex, ey, ez];
     ctr = [ex + Math.sin(player.yaw) * cp, ey + Math.sin(player.pitch), ez + Math.cos(player.yaw) * cp];
     fov = baseFovRad;
+  } else if (mode === 'dragon' && mountedDragon) {
+    const dr = mountedDragon;
+    const s = dr.scale;
+    const drY = dr.y + dr.heaveY;
+    const fx = Math.sin(dr.yaw), fz = Math.cos(dr.yaw);
+    if (dr.camMode === 1) {
+      // SADDLE (FPP) CAMERA: sitting on the dragon's back behind the neck, feeling every wingbeat while looking 360° around!
+      const saddleLocalZ = 0.62 * s;
+      const saddleLocalY = 1.48 * s;
+      const effPitch = dr.pitch + dr.pitchBob;
+      const sinP = Math.sin(effPitch), cosP = Math.cos(effPitch);
+      // Rotate local (0, saddleLocalY, saddleLocalZ) by pitch then yaw
+      const ry = saddleLocalY * cosP - saddleLocalZ * sinP;
+      const rz = saddleLocalY * sinP + saddleLocalZ * cosP;
+      const ex = dr.x + fx * rz;
+      const ey = drY + ry;
+      const ez = dr.z + fz * rz;
+      const worldLookYaw = dr.yaw + dr.lookYaw;
+      const worldLookPitch = clamp(dr.lookPitch - effPitch * 0.45, -1.38, 1.38);
+      const clp = Math.cos(worldLookPitch);
+      eye = [ex, ey, ez];
+      ctr = [ex + Math.sin(worldLookYaw) * clp * 12.0, ey + Math.sin(worldLookPitch) * 12.0, ez + Math.cos(worldLookYaw) * clp * 12.0];
+      fov = clamp(baseFovRad * 1.06 + clamp(dr.fwdSpeed * 0.005, 0, 0.18), 0.72, 2.22);
+    } else {
+      // CHASE + FREE-LOOK 360° (camMode 0) OR CINEMATIC ORBIT (camMode 2)
+      const dist = dr.camMode === 0 ? clamp(dr.orbitDist + dr.fwdSpeed * 0.08, 10.5, 38.0) : dr.orbitDist;
+      const oy = dr.yaw + dr.lookYaw;
+      const op = clamp(dr.lookPitch, -0.58, 1.25);
+      const tgtCamX = dr.x - Math.sin(oy) * Math.cos(op) * dist;
+      const tgtCamZ = dr.z - Math.cos(oy) * Math.cos(op) * dist;
+      const gCam = queryGround(tgtCamX, tgtCamZ, false).y;
+      const tgtCamY = Math.max(drY + 1.4 * s + Math.sin(op) * dist, Math.max(gCam, WATER_Y) + 1.2);
+      const sm = 1.0 - Math.exp(-dt * (dr.camMode === 0 ? 8.5 : 14.0));
+      dr.camX = lerp(dr.camX, tgtCamX, sm);
+      dr.camY = lerp(dr.camY, tgtCamY, sm);
+      dr.camZ = lerp(dr.camZ, tgtCamZ, sm);
+      eye = [dr.camX, dr.camY, dr.camZ];
+      // Look slightly ahead of the dragon's moving body so wingbeat up/down motion is vividly framed!
+      const ahead = dr.camMode === 0 ? (2.2 * s) : 0.0;
+      ctr = [dr.x + fx * ahead, drY + 0.95 * s, dr.z + fz * ahead];
+      fov = clamp(baseFovRad * 0.96 + clamp(dr.fwdSpeed * 0.0055, 0, 0.22), 0.68, 2.22);
+    }
   } else {
     const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
     if (car.camMode === 0) {
@@ -8186,11 +8958,11 @@ function frame(now) {
   // Render WebGL Scene (Shadow Pass + Atmospheric Sun/Sky + Clouds + Scene)
   const tm = getCurrentTimeState();
   const timeSec = now * 0.001;
-  const focusX = mode === 'drive' ? car.x : player.x;
-  const focusY = mode === 'drive' ? car.y : player.y;
-  const focusZ = mode === 'drive' ? car.z : player.z;
+  const focusX = (mode === 'dragon' && mountedDragon) ? mountedDragon.x : (mode === 'drive' ? car.x : player.x);
+  const focusY = (mode === 'dragon' && mountedDragon) ? mountedDragon.y : (mode === 'drive' ? car.y : player.y);
+  const focusZ = (mode === 'dragon' && mountedDragon) ? mountedDragon.z : (mode === 'drive' ? car.z : player.z);
   const shadowActive = shadowReady && shadowFrameSkip > 0;
-  const shadowHalfExt = mode === 'drive' ? 64.0 : 42.0;
+  const shadowHalfExt = mode === 'dragon' ? 88.0 : (mode === 'drive' ? 64.0 : 42.0);
   let lightVP = null;
 
   // PASS 0: ADAPTIVE DIRECTIONAL SUN SHADOW MAP (throttled automatically when FPS < 50)
@@ -8344,20 +9116,24 @@ function frame(now) {
   // Throttled HUD & Minimap updates (~15 Hz)
   hudTick++;
   if (hudTick % 4 === 0) {
-    const ux = mode === 'drive' ? car.x : player.x;
-    const uy = mode === 'drive' ? car.y : player.y;
-    const uz = mode === 'drive' ? car.z : player.z;
-    document.getElementById('zoneLabel').textContent = getZoneName(ux, uy, uz);
+    const ux = (mode === 'dragon' && mountedDragon) ? mountedDragon.x : (mode === 'drive' ? car.x : player.x);
+    const uy = (mode === 'dragon' && mountedDragon) ? mountedDragon.y : (mode === 'drive' ? car.y : player.y);
+    const uz = (mode === 'dragon' && mountedDragon) ? mountedDragon.z : (mode === 'drive' ? car.z : player.z);
+    document.getElementById('zoneLabel').textContent = mode === 'dragon' ? `🐉 W locie nad: ${getZoneName(ux, uy, uz)}` : getZoneName(ux, uy, uz);
     document.getElementById('coordsLabel').textContent = `X: ${ux.toFixed(1)}  Z: ${uz.toFixed(1)}  Y: ${uy.toFixed(1)} m`;
 
-    // Context prompt (walk mode)
+    // Context prompt & mode HUDs
     const pBox = document.getElementById('promptBox');
     const xhair = document.getElementById('crosshair');
     if (mode === 'walk') {
+      const nearDragon = findNearestLandedDragon(8.5);
       const nearCar = findNearestCar(4.2);
       const nearDoor = findNearestDoor(2.9);
       const nearPet = findNearestPet(2.85);
-      if (nearCar) {
+      if (nearDragon) {
+        pBox.innerHTML = `<kbd>F</kbd> / <kbd>R</kbd> Dosiądź smoka: <b>${nearDragon.name}</b>`;
+        pBox.style.display = 'block'; xhair.classList.add('active');
+      } else if (nearCar) {
         const xAction = nearCar.id === 'audi' ? 'Klapa bagażnika' : 'Falcon Wing';
         const extra = nearPet ? `  •  <kbd>E</kbd> Pogłaszcz: ${nearPet.name}` : (nearDoor ? `  •  <kbd>E</kbd> ${nearDoor.open ? 'Zamknij' : 'Otwórz'}: ${nearDoor.name}` : `  •  <kbd>X</kbd> ${xAction}`);
         pBox.innerHTML = `<kbd>F</kbd> Wsiądź do ${nearCar.name}${extra}`;
@@ -8371,6 +9147,35 @@ function frame(now) {
       } else {
         pBox.style.display = 'none'; xhair.classList.remove('active');
       }
+    } else if (mode === 'dragon' && mountedDragon) {
+      pBox.style.display = 'none';
+      const dr = mountedDragon;
+      const gCur = queryGround(dr.x, dr.z, false);
+      const agl = Math.max(0, Math.round(dr.y - (Math.max(gCur.y, WATER_Y) + 1.15 * dr.scale)));
+      const kmh = Math.round(Math.abs(dr.fwdSpeed) * 3.6);
+      document.getElementById('drgSpdVal').textContent = kmh;
+      document.getElementById('drgAltVal').textContent = agl;
+      document.getElementById('drgLiftFill').style.width = `${clamp(dr.wingLiftPulse * 100, 0, 100).toFixed(0)}%`;
+      const sp = document.getElementById('drgStatePill');
+      if (dr.flightState === 'ground') {
+        sp.textContent = 'ZIEMIA'; sp.className = '';
+      } else if (dr.autoLand) {
+        sp.textContent = 'LĄDOWANIE'; sp.className = 'air';
+      } else if (dr.flightState === 'takeoff') {
+        sp.textContent = 'START'; sp.className = 'air';
+      } else if (dr.glideMix > 0.55) {
+        sp.textContent = 'SZYBOWANIE'; sp.className = 'glide';
+      } else {
+        sp.textContent = 'LOT'; sp.className = 'air';
+      }
+      const camNames = ['TPP 360°', 'SIODŁO FPP', 'ORBITA'];
+      document.getElementById('drgCamLbl').textContent = camNames[dr.camMode] || 'TPP 360°';
+      const tFlap = document.getElementById('tagDrgFlap');
+      tFlap.textContent = dr.flightState === 'ground' ? 'START [SPACJA]' : 'WZLOT [SPACJA]';
+      tFlap.className = 'car-tag' + (dr.wingLiftPulse > 0.35 ? ' lit-g' : '');
+      document.getElementById('tagDrgGlide').className = 'car-tag' + (dr.glideMix > 0.5 ? ' lit-b' : '');
+      document.getElementById('tagDrgLand').className = 'car-tag' + (dr.autoLand ? ' lit-a' : '');
+      document.getElementById('tagDrgFire').className = 'car-tag' + (dr.fireTimer > 0 ? ' lit' : '');
     } else {
       pBox.style.display = 'none';
       // Update Tesla digital dashboard
