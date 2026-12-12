@@ -607,6 +607,7 @@
 <script src="data_furniture.js"></script>
 <script src="data_world.js"></script>
 <script>
+(() => {
 // World, furniture, physics & wildlife data loaded from data_furniture.js and data_world.js
 
 // ===================== MATH UTILITIES =====================
@@ -677,8 +678,40 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 
 // ===================== WEBGL INITIALIZATION =====================
 const canvas = document.getElementById('glcanvas');
-const gl = canvas.getContext('webgl', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance' });
-if (!gl) { alert('Twoja przeglądarka nie obsługuje WebGL.'); }
+
+function initWebGL(el) {
+  const attempts = [
+    ['webgl', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance' }],
+    ['webgl', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: false }],
+    ['experimental-webgl', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: false }],
+  ];
+  for (const [type, opts] of attempts) {
+    try {
+      const ctx = el.getContext(type, opts);
+      if (ctx) return ctx;
+    } catch (_) {}
+  }
+  return null;
+}
+
+const gl = initWebGL(canvas);
+if (!gl) {
+  const hud = document.getElementById('hud');
+  if (hud) hud.style.display = 'none';
+  const msg = document.createElement('div');
+  msg.style.cssText =
+    'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;' +
+    'padding:24px;text-align:center;background:#0f172a;color:#f8fafc;z-index:9999;';
+  msg.innerHTML =
+    '<div style="max-width:440px;background:rgba(30,41,59,0.95);border:1px solid rgba(148,163,184,0.25);' +
+    'border-radius:12px;padding:20px 24px;line-height:1.5;">' +
+    '<h2 style="margin-bottom:8px;font-size:18px;">WebGL jest niedostępny</h2>' +
+    '<p style="font-size:14px;color:#cbd5e1;">Twoja przeglądarka lub urządzenie nie obsługuje WebGL ' +
+    'albo przyspieszanie sprzętowe jest wyłączone. Włącz akcelerację sprzętową lub otwórz grę w innej przeglądarce.</p>' +
+    '</div>';
+  document.body.appendChild(msg);
+  return;
+}
 window.addEventListener('error', (ev) => {
   const t = document.getElementById('toast');
   if (t) { t.textContent = 'Błąd uruchomienia: ' + (ev.message || 'WebGL'); t.classList.add('show'); }
@@ -8364,6 +8397,7 @@ for (const p of pets) p.y = queryGround(p.x, p.z, false).y;
 syncTimeUI();
 
 requestAnimationFrame(frame);
+})();
 </script>
 </body>
 </html>
