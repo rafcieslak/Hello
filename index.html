@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v36 — Interaktywna Gra 3D (High-Poly Smok, Pionowy Start, Zawis 360°, Ogień + Auta)</title>
+<title>Radziejewo 3D v38 — Interaktywna Gra 3D (Smok: Przepustnica, Poprawny Roll, Panel HUD + Auta)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -403,9 +403,26 @@
   }
   #drgStatePill.air { background: rgba(245, 158, 11, 0.22); border-color: rgba(251, 191, 36, 0.55); color: #fde68a; }
   #drgStatePill.glide { background: rgba(56, 189, 248, 0.22); border-color: rgba(125, 211, 252, 0.55); color: #bae6fd; }
-  .drg-meta { display: flex; flex-direction: column; gap: 4px; min-width: 142px; }
-  .lift-bar { width: 100%; height: 6px; background: rgba(148,163,184,0.2); border-radius: 99px; overflow: hidden; }
+  .drg-meta { display: flex; flex-direction: column; gap: 4px; min-width: 168px; }
+  .throt-head { display: flex; justify-content: space-between; align-items: center; font-size: 9px; font-weight: 800; color: #cbd5e1; letter-spacing: 0.4px; }
+  #drgThrotVal { color: #38bdf8; font-variant-numeric: tabular-nums; }
+  #drgThrotVal.boost { color: #fbbf24; }
+  .throt-bar { width: 100%; height: 7px; background: rgba(148,163,184,0.22); border-radius: 99px; overflow: hidden; cursor: pointer; pointer-events: auto; }
+  #drgThrotFill { width: 50%; height: 100%; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.06s; }
+  #drgThrotFill.boost { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+  .lift-bar { width: 100%; height: 5px; background: rgba(148,163,184,0.2); border-radius: 99px; overflow: hidden; }
   #drgLiftFill { width: 0%; height: 100%; background: linear-gradient(90deg, #10b981, #f59e0b, #ef4444); transition: width 0.05s; }
+  #btnToggleHud {
+    position: fixed; bottom: 14px; left: 14px; z-index: 40;
+    padding: 7px 12px; border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.82); color: #f8fafc;
+    font-size: 11.5px; font-weight: 800; cursor: pointer;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    transition: background 0.15s, border-color 0.15s, transform 0.12s;
+  }
+  #btnToggleHud:hover { background: rgba(30, 41, 59, 0.94); border-color: rgba(56, 189, 248, 0.65); transform: translateY(-1px); }
 
   /* Mobile / Touch Controls */
   #touchControls { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 25; }
@@ -448,6 +465,9 @@
 <body>
 
 <canvas id="glcanvas"></canvas>
+
+<!-- Always-available button to bring back / hide all sliders, map & HUD panels -->
+<button id="btnToggleHud" title="Pokaż / ukryj wszystkie panele, suwaki i mapę (H)">🎛️ Panel i Mapa</button>
 
 <!-- Main HUD -->
 <div id="hud" style="display:none;">
@@ -563,11 +583,11 @@
       <div><kbd>Mysz</kbd> klik/przeciągnij rozglądanie (<kbd>ESC</kbd> zwalnia)</div>
       <div><kbd>E</kbd> drzwi / pogłaszcz • <kbd>F</kbd> Auto/Smok • <kbd>R</kbd> Przywołaj smoka</div>
       <h4>Lot na Smoku</h4>
-      <div><kbd>Spacja</kbd> start / wzlot • <kbd>Ctrl</kbd>/<kbd>Z</kbd> zniżanie / lądowanie</div>
-      <div><kbd>W</kbd><kbd>S</kbd> ciąg/hamuj • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> przyspiesz</div>
-      <div><kbd>Mysz</kbd> rozglądanie 360° • <kbd>C</kbd> kamera (Siodło/TPP/Orbita)</div>
-      <div><kbd>Spacja</kbd> pionowy start do zawisu • <kbd>W</kbd>+<kbd>Spacja</kbd> start naprzód • <kbd>V</kbd> zawis (<kbd>A</kbd><kbd>D</kbd>/<kbd>W</kbd><kbd>S</kbd> orientacja, <kbd>Shift</kbd> lot)</div>
-      <div><kbd>G</kbd> szybowanie • <kbd>E</kbd> auto-lądowanie • <kbd>X</kbd> ogień • <kbd>F</kbd>/<kbd>R</kbd> zejdź</div>
+      <div><kbd>Spacja</kbd> start / wzlot • <kbd>Ctrl</kbd>/<kbd>Z</kbd> zniżanie • <kbd>E</kbd> auto-lądowanie</div>
+      <div><kbd>W</kbd><kbd>S</kbd> płynna prędkość (i amplituda skrzydeł) • <kbd>Shift</kbd> sprint • <kbd>A</kbd><kbd>D</kbd> skręt</div>
+      <div><kbd>Q</kbd>/<kbd>,</kbd> przechył (roll) w lewo • <kbd>.</kbd> przechył w prawo • <kbd>Mysz</kbd> kamera 360° • <kbd>C</kbd> tryb kamery</div>
+      <div><kbd>V</kbd> pionowy start / zawis (<kbd>A</kbd><kbd>D</kbd>/<kbd>W</kbd><kbd>S</kbd> orientacja) • <kbd>G</kbd> szybowanie • <kbd>X</kbd> ogień</div>
+      <div><kbd>ESC</kbd> pomiń pokazowy 1. start • <kbd>F</kbd>/<kbd>R</kbd> zejdź ze smoka</div>
       <h4>Auta (Tesla X &amp; Audi A4 B8)</h4>
       <div><kbd>W</kbd><kbd>S</kbd> gaz/wstecz • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> Sport/Plaid</div>
       <div><kbd>Spacja</kbd> ręczny • <kbd>X</kbd> skrzydła/klapa • <kbd>G</kbd> brama • <kbd>C</kbd> kamera</div>
@@ -630,12 +650,16 @@
       <div class="drg-unit">m n.p.t.</div>
     </div>
     <div class="drg-meta">
+      <div class="throt-head">
+        <span>PRZEPUSTNICA [W/S]</span>
+        <span id="drgThrotVal">50%</span>
+      </div>
+      <div class="throt-bar" id="drgThrotBar" title="Przepustnica (W = więcej, S = mniej, Shift = Boost; kliknij aby ustawić)"><div id="drgThrotFill"></div></div>
       <div class="lift-bar" title="Siła nośna uderzeń skrzydeł"><div id="drgLiftFill"></div></div>
       <div class="car-tags">
         <span id="tagDrgFlap" class="car-tag">START [SPACJA]</span>
         <span id="tagDrgHover" class="car-tag">ZAWIS [V]</span>
         <span id="tagDrgGlide" class="car-tag">SZYB. [G]</span>
-        <span id="tagDrgLand" class="car-tag">LĄDUJ [E]</span>
         <span id="tagDrgFire" class="car-tag">OGIEŃ [X]</span>
       </div>
     </div>
@@ -5136,6 +5160,42 @@ let started = true;
 let mode = 'walk'; // 'walk' | 'drive' | 'dragon'
 let mountedDragon = null;
 let hudVisible = false;
+function setHudVisible(show) {
+  hudVisible = !!show;
+  const hudEl = document.getElementById('hud');
+  if (hudEl) hudEl.style.display = hudVisible ? 'block' : 'none';
+  if (hudVisible) {
+    const tb = document.getElementById('timeBar');
+    if (tb) tb.classList.remove('collapsed');
+    const cBtn = document.getElementById('btnCollapseTime');
+    if (cBtn) cBtn.textContent = '▲';
+    const mw = document.getElementById('minimapWrap');
+    if (mw) mw.classList.remove('collapsed');
+    const mr = document.getElementById('minimapRestore');
+    if (mr) mr.style.display = 'none';
+  }
+  const btn = document.getElementById('btnToggleHud');
+  if (btn) btn.textContent = hudVisible ? '✕ Ukryj HUD' : '🎛️ Panel i Mapa';
+}
+const _btnToggleHud = document.getElementById('btnToggleHud');
+if (_btnToggleHud) {
+  _btnToggleHud.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    setHudVisible(!hudVisible);
+  });
+}
+const _drgThrotBar = document.getElementById('drgThrotBar');
+if (_drgThrotBar) {
+  _drgThrotBar.addEventListener('mousedown', (ev) => {
+    ev.stopPropagation();
+    if (!mountedDragon || mountedDragon.flightState === 'ground') return;
+    const rect = _drgThrotBar.getBoundingClientRect();
+    const frac = clamp((ev.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+    mountedDragon.hoverMode = (frac < 0.04);
+    mountedDragon.targetSpeed = frac * 32.0;
+    if (mountedDragon.hoverMode) mountedDragon.hoverTargetY = mountedDragon.y;
+  });
+}
 let minimapScaleIdx = 0;
 const MINIMAP_SCALES = [160, 420, 950, 65]; // world meters half-extent (default x1=160m, plus close-up 65m)
 const MINIMAP_LABELS = ['×1', '×2', '×4', '🔍'];
@@ -5252,9 +5312,17 @@ window.addEventListener('keydown', e => {
   if (e.repeat) return;
 
   if (e.code === 'Escape') {
+    if (mode === 'dragon' && mountedDragon && mountedDragon.introFlight) {
+      mountedDragon.introFlight = false;
+      mountedDragon.camMode = 0;
+      mountedDragon.lookYaw = 0;
+      mountedDragon.lookPitch = 0.22;
+      mountedDragon.targetSpeed = Math.max(mountedDragon.fwdSpeed, 16.0);
+      showToast('🪽 Pokazowy lot pominięty — przejmujesz pełne sterowanie!');
+    }
     setHelpMenuOpen(false);
   } else if (e.code === 'F1' || e.key === '?') {
-    if (!hudVisible) { hudVisible = true; document.getElementById('hud').style.display = 'block'; }
+    if (!hudVisible) setHudVisible(true);
     const hm = document.getElementById('helpMenu');
     setHelpMenuOpen(!hm.classList.contains('open'));
   } else if (e.code === 'KeyE') {
@@ -5280,10 +5348,10 @@ window.addEventListener('keydown', e => {
   else if (e.code === 'BracketLeft') { timePlaying = false; setTimeOfDay(timeOfDay - 0.5, `🕒 ${formatHourHHMM(timeOfDay - 0.5)}`); }
   else if (e.code === 'BracketRight') { timePlaying = false; setTimeOfDay(timeOfDay + 0.5, `🕒 ${formatHourHHMM(timeOfDay + 0.5)}`); }
   else if (e.code === 'KeyL') cycleIndoorLights();
-  else if (e.code === 'KeyQ') cycleQualityMode();
+  else if (e.code === 'KeyQ' && mode !== 'dragon') cycleQualityMode();
   else if (e.code === 'KeyM') toggleAudio();
   else if (e.code === 'KeyP') {
-    if (!hudVisible) { hudVisible = true; document.getElementById('hud').style.display = 'block'; }
+    if (!hudVisible) setHudVisible(true);
     const hm = document.getElementById('helpMenu');
     const tp = document.getElementById('tpMenu');
     if (!hm.classList.contains('open')) {
@@ -5293,8 +5361,7 @@ window.addEventListener('keydown', e => {
       tp.classList.toggle('open');
     }
   } else if (e.code === 'KeyH') {
-    hudVisible = !hudVisible;
-    document.getElementById('hud').style.display = hudVisible ? 'block' : 'none';
+    setHudVisible(!hudVisible);
   }
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -5669,25 +5736,63 @@ function triggerDragonFire() {
   showToast('🔥 Zionięcie ogniem!');
 }
 
+function startFirstTakeoffShowcase(dr) {
+  dr.hasDoneFirstTakeoff = true;
+  dr.introFlight = true;
+  dr.introTimer = 0.0;
+  dr.introFireDone = false;
+  dr.flightState = 'flying';
+  dr.hoverMode = false;
+  dr.hoverMix = 0.85;
+  dr.hoverPitchOffset = 0.0;
+  dr.glideManual = false;
+  dr.autoLand = false;
+  dr.manualRoll = 0.0;
+  dr.y += 0.48;
+  dr.vy = 7.6;
+  dr.fwdSpeed = 0.0;
+  dr.targetSpeed = 18.0;
+  dr.flapAmp = 1.32;
+  dr.takeoffGrace = 0.65;
+  dr.flapPhase = 1.65;
+  dr.lastFlapCos = 0.1;
+  dr.camMode = 2; // Cinematic orbit camera around dragon
+  dr.lookYaw = 0.55;
+  dr.lookPitch = 0.18;
+  dr.orbitDist = 17.5;
+  playDragonRoar(12);
+  playWingFlapSound(1.42);
+  showToast('🎬 Pierwszy start! Pokazowy przelot nad domem z kamerą orbitalną ([ESC] aby przejąć sterowanie)');
+}
+
 function startVerticalHoverTakeoff(dr) {
+  dr.introFlight = false;
   dr.flightState = 'takeoff';
   dr.hoverMode = true;
-  dr.hoverMix = 0.65;
+  dr.hoverMix = 0.72;
   dr.hoverPitchOffset = 0.0;
-  dr.vy = 6.8;
+  dr.y += 0.45;
+  dr.vy = 7.8;
   dr.fwdSpeed = 0.0;
-  dr.hoverTargetY = dr.y + 8.5;
-  dr.flapPhase = 0.25;
-  dr.lastFlapCos = 1.0;
+  dr.targetSpeed = 0.0;
+  dr.flapAmp = 1.25;
+  dr.hoverTargetY = dr.y + 9.0;
+  dr.takeoffGrace = 0.60;
+  dr.flapPhase = 1.65;
+  dr.lastFlapCos = 0.1;
   dr.glideManual = false;
   dr.autoLand = false;
   playDragonRoar(14);
   playWingFlapSound(1.38);
-  showToast('🪶 Pionowy start do zawisu! [A]/[D] obrót • [W]/[S] pochylenie • [Spacja]/[Ctrl] wysokość • [Shift]/[V] lot naprzód');
+  showToast('🪶 Pionowy start do zawisu! [Spacja]/[Ctrl] wysokość • [A]/[D] obrót • [W]/[S] pochylenie • [V]/[Shift] lot naprzód');
 }
 
 function toggleDragonHover() {
   if (!mountedDragon) return;
+  if (mountedDragon.introFlight) {
+    mountedDragon.introFlight = false;
+    mountedDragon.camMode = 0;
+  }
   if (mountedDragon.flightState === 'ground') {
     startVerticalHoverTakeoff(mountedDragon);
     return;
@@ -5696,11 +5801,13 @@ function toggleDragonHover() {
   if (mountedDragon.hoverMode) {
     mountedDragon.glideManual = false;
     mountedDragon.autoLand = false;
+    mountedDragon.targetSpeed = 0.0;
     mountedDragon.hoverTargetY = mountedDragon.y;
     mountedDragon.hoverPitchOffset = 0.0;
-    showToast('🪶 Zawis w miejscu: WŁ — [A]/[D] obrót • [W]/[S] pochylenie • [Shift]/[V] lot naprzód');
+    showToast('🪶 Zawis w miejscu: WŁ — [A]/[D] obrót • [W]/[S] pochylenie • [Spacja]/[Ctrl] wysokość • [V]/[Shift] lot naprzód');
   } else {
     mountedDragon.hoverPitchOffset = 0.0;
+    mountedDragon.targetSpeed = Math.max(mountedDragon.targetSpeed, 16.0);
     showToast('🪽 Lot postępowy wznowiony!');
   }
 }
@@ -5711,8 +5818,16 @@ function toggleDragonGlide() {
     showToast('Wzbij się w powietrze [Spacja], aby szybować!');
     return;
   }
+  if (mountedDragon.introFlight) {
+    mountedDragon.introFlight = false;
+    mountedDragon.camMode = 0;
+  }
   mountedDragon.glideManual = !mountedDragon.glideManual;
-  if (mountedDragon.glideManual) mountedDragon.hoverMode = false;
+  if (mountedDragon.glideManual) {
+    mountedDragon.hoverMode = false;
+    mountedDragon.autoLand = false;
+    mountedDragon.targetSpeed = Math.max(mountedDragon.targetSpeed, 20.0);
+  }
   showToast(mountedDragon.glideManual ? '🌬️ Tryb szybowania: WŁ (rozpostarte skrzydła)' : '🪽 Aktywne uderzenia skrzydeł: WŁ');
 }
 
@@ -5722,10 +5837,18 @@ function toggleDragonAutoLand() {
     showToast('Smok już stoi na ziemi — wciśnij [Spacja], aby wystartować, lub [F]/[R], aby zejść');
     return;
   }
+  if (mountedDragon.introFlight) {
+    mountedDragon.introFlight = false;
+    mountedDragon.camMode = 0;
+  }
   mountedDragon.autoLand = !mountedDragon.autoLand;
   if (mountedDragon.autoLand) {
+    mountedDragon.flightState = 'flying';
     mountedDragon.glideManual = false;
-    showToast('🛬 Auto-lądowanie: smok zniża lot i szuka bezpiecznego podłoża...');
+    mountedDragon.hoverMode = false;
+    mountedDragon.hoverPitchOffset = 0.0;
+    mountedDragon.takeoffGrace = 0.0;
+    showToast('🛬 Auto-lądowanie: smok zniża lot do bezpiecznego przyziemienia...');
   } else {
     showToast('🪽 Auto-lądowanie przerwane — wracasz do lotu!');
   }
@@ -5807,7 +5930,8 @@ function syncModeUI() {
   const tDrgRow = document.getElementById('tDragonRow');
   if (tDrgRow) tDrgRow.style.display = isDrg ? 'flex' : 'none';
   document.getElementById('tBtnF').textContent = isDrg ? 'F Zejdź' : (isD ? 'F Wysiądź' : 'F Auto/Smok');
-  document.getElementById('tBtnE').textContent = isDrg ? 'E Ląduj' : (isD ? 'G Brama' : 'E Drzwi');
+  const tBtnEEl = document.getElementById('tBtnE');
+  if (tBtnEEl) { tBtnEEl.style.display = isDrg ? 'none' : 'flex'; tBtnEEl.textContent = isD ? 'G Brama' : 'E Drzwi'; }
   const tagP = document.getElementById('tagPlaid');
   const tagF = document.getElementById('tagFalcon');
   const tBtnF = document.getElementById('tBtnFalcon');
@@ -7084,6 +7208,14 @@ for (let di = 0; di < dragons.length; di++) {
   dr.hoverMix = 0.0;
   dr.hoverTargetY = 20.0;
   dr.hoverPitchOffset = 0.0;
+  dr.targetSpeed = 16.0;
+  dr.flapAmp = 1.0;
+  dr.manualRoll = 0.0;
+  dr.takeoffGrace = 0.0;
+  dr.hasDoneFirstTakeoff = false;
+  dr.introFlight = false;
+  dr.introTimer = 0.0;
+  dr.introFireDone = false;
   dr.autoLand = false;
   dr.walkPhase = 0.0;
   dr.crouchAmt = 0.0;
@@ -7278,6 +7410,10 @@ function updateMountedDragon(dr, dt, nowSec) {
   const climbIn = (keys['Space'] || touchAscend) ? 1 : 0;
   const descIn = (keys['ControlLeft'] || keys['ControlRight'] || keys['KeyZ'] || touchDescend) ? 1 : 0;
   const boostIn = (keys['ShiftLeft'] || keys['ShiftRight'] || touchSprint || touchBoost) ? 1 : 0;
+  // Manual Roll Left (Q or , -> negative mat4RZ dips +X left wing) and Roll Right (. -> positive mat4RZ dips -X right wing)
+  const rollIn = (keys['Period'] ? 1 : 0) - (keys['KeyQ'] || keys['Comma'] ? 1 : 0);
+
+  if (dr.takeoffGrace > 0) dr.takeoffGrace = Math.max(0, dr.takeoffGrace - dt);
 
   const gInfo = queryGround(dr.x, dr.z, false);
   const dryGround = gInfo.y > WATER_Y + 0.25;
@@ -7285,14 +7421,15 @@ function updateMountedDragon(dr, dt, nowSec) {
   const groundRestY = groundSurfY + DRAGON_GROUND_H * dr.scale;
   const agl = dr.y - groundRestY;
 
-  // Cancel auto-land if player actively climbs or pushes forward hard
+  // Cancel auto-land if player actively climbs or pushes boost
   if (dr.autoLand && (climbIn > 0 || boostIn > 0)) {
     dr.autoLand = false;
   }
-  // Pressing Shift exits stationary hover smoothly back into forward flight (W/S controls pitch orientation while hovering!)
-  if (dr.hoverMode && boostIn > 0) {
+  // Pressing Shift exits stationary hover smoothly back into forward flight
+  if (dr.hoverMode && boostIn > 0 && !dr.introFlight) {
     dr.hoverMode = false;
     dr.hoverPitchOffset = 0.0;
+    dr.targetSpeed = Math.max(dr.targetSpeed, 18.0);
     showToast('🪽 Lot postępowy wznowiony!');
   }
 
@@ -7307,17 +7444,131 @@ function updateMountedDragon(dr, dt, nowSec) {
   dr.idleEyeDim = lerp(dr.idleEyeDim, 0.0, 1.0 - Math.exp(-dt * 6.0));
   dr.crouchAmt = lerp(dr.crouchAmt, 0.0, 1.0 - Math.exp(-dt * 6.0));
 
+  // ---- STATE 0: CHOREOGRAPHED FIRST-TAKEOFF CINEMATIC SHOWCASE ----
+  if (dr.introFlight) {
+    dr.introTimer += dt;
+    const t = dr.introTimer;
+    dr.foldMix = lerp(dr.foldMix, 0.0, 1.0 - Math.exp(-dt * 5.5));
+    dr.glideMix = lerp(dr.glideMix, 0.0, 1.0 - Math.exp(-dt * 4.0));
+
+    // Orbit camera smoothly around the dragon throughout the showcase
+    dr.camMode = 2;
+    dr.lookYaw = wrapAngle(dr.lookYaw + 0.54 * dt);
+    dr.lookPitch = lerp(dr.lookPitch, 0.22 + Math.sin(t * 0.72) * 0.14, 1.0 - Math.exp(-dt * 2.4));
+    dr.orbitDist = lerp(dr.orbitDist, 18.5 + Math.sin(t * 0.55) * 3.0, 1.0 - Math.exp(-dt * 2.0));
+
+    let desiredYaw = dr.yaw;
+    let desiredSpd = 0.0;
+    let desiredVy = 0.0;
+    let desiredRoll = 0.0;
+    let desiredHover = 0.0;
+    let desiredAmp = 1.25;
+
+    const houseX = 7.5, houseZ = -10.5;
+    if (t < 2.6) {
+      // Phase 1: Powerful vertical liftoff straight up
+      desiredHover = 1.0;
+      desiredSpd = lerp(0.0, 2.5, clamp((t - 1.2) / 1.4, 0, 1));
+      desiredVy = 6.2;
+      desiredRoll = Math.sin(t * 1.4) * 0.06;
+      desiredAmp = 1.36;
+      desiredYaw = Math.atan2(houseX - dr.x, houseZ - dr.z);
+    } else if (t < 6.0) {
+      // Phase 2: Accelerating forward climb up and toward the house
+      const u = clamp((t - 2.6) / 3.4, 0, 1);
+      desiredHover = lerp(0.8, 0.0, clamp(u * 1.6, 0, 1));
+      desiredSpd = lerp(4.0, 27.0, u);
+      const tgtAlt = 33.0;
+      desiredVy = clamp((tgtAlt - dr.y) * 0.85, 2.2, 8.0);
+      desiredYaw = Math.atan2(houseX - dr.x, houseZ - dr.z);
+      const yawErr = wrapAngle(desiredYaw - dr.yaw);
+      desiredRoll = clamp(-yawErr * 0.85 - Math.sin(u * Math.PI) * 0.28, -0.58, 0.58);
+      desiredAmp = lerp(1.05, 1.42, u);
+    } else if (t < 13.0) {
+      // Phase 3: Sweeping banked turns above & around the house with expressive roll flourishes
+      const u = (t - 6.0) / 7.0;
+      const orbitAng = u * Math.PI * 1.95 - 0.6;
+      const rad = 34.0 + Math.sin(u * Math.PI * 2.0) * 6.0;
+      const wpX = houseX + Math.sin(orbitAng) * rad;
+      const wpZ = houseZ + Math.cos(orbitAng) * rad;
+      desiredYaw = Math.atan2(wpX - dr.x, wpZ - dr.z);
+      desiredSpd = 24.5 + Math.sin(u * Math.PI * 2.0) * 4.5;
+      const tgtAlt = 31.0 + Math.sin(u * Math.PI * 2.0) * 5.0;
+      desiredVy = clamp((tgtAlt - dr.y) * 0.9, -4.5, 4.5);
+      const yawErr = wrapAngle(desiredYaw - dr.yaw);
+      // Expressive left/right banking roll flourish while turning around the house
+      const rollFlourish = Math.sin(u * Math.PI * 3.0) * 0.34;
+      desiredRoll = clamp(-yawErr * 0.95 + rollFlourish, -0.78, 0.78);
+      desiredAmp = 1.05 + clamp((desiredSpd - 16.0) / 28.0, 0, 0.38);
+      if (!dr.introFireDone && t > 8.6) {
+        dr.introFireDone = true;
+        dr.fireTimer = 1.45;
+        playDragonRoar(10);
+      }
+    } else if (t < 15.0) {
+      // Phase 4: Smooth level-out before handing flight controls to the player
+      const u = (t - 13.0) / 2.0;
+      desiredSpd = lerp(24.0, 18.0, u);
+      desiredVy = clamp((28.0 - dr.y) * 0.6, -2.5, 2.5);
+      desiredRoll = 0.0;
+      desiredAmp = 1.0;
+    } else {
+      dr.introFlight = false;
+      dr.camMode = 0;
+      dr.lookYaw = 0.0;
+      dr.lookPitch = 0.22;
+      dr.targetSpeed = 18.0;
+      dr.manualRoll = 0.0;
+      showToast('🪽 Przejmujesz stery! [W]/[S] prędkość • [A]/[D] skręt • [Q]/[.] roll • [Spacja]/[Ctrl] wysokość • [E] lądowanie');
+    }
+
+    const yawDiff = wrapAngle(desiredYaw - dr.yaw);
+    dr.yaw = wrapAngle(dr.yaw + clamp(yawDiff, -1.8, 1.8) * dt * 2.0);
+    dr.fwdSpeed = lerp(dr.fwdSpeed, desiredSpd, 1.0 - Math.exp(-dt * 2.6));
+    dr.targetSpeed = dr.fwdSpeed;
+    dr.hoverMix = lerp(dr.hoverMix, desiredHover, 1.0 - Math.exp(-dt * 3.2));
+    dr.flapAmp = lerp(dr.flapAmp, desiredAmp, 1.0 - Math.exp(-dt * 3.5));
+    dr.roll = lerp(dr.roll, desiredRoll, 1.0 - Math.exp(-dt * 3.6));
+
+    const beatRate = 3.55 * (0.95 + dr.flapAmp * 0.28 + dr.hoverMix * 0.16);
+    dr.flapPhase += beatRate * dt;
+    dr.tailPhase += (3.8 + dr.hoverMix * 0.8) * dt;
+    const p = dr.flapPhase;
+    const beat = Math.sin(p) + 0.18 * Math.sin(2.0 * p);
+    const dBeat = Math.cos(p) + 0.36 * Math.cos(2.0 * p);
+    const curCos = Math.cos(p);
+    if (dr.lastFlapCos >= 0 && curCos < 0) playWingFlapSound(1.12 + dr.flapAmp * 0.18);
+    dr.lastFlapCos = curCos;
+
+    const downstroke = Math.max(0.0, -dBeat);
+    const upstroke = Math.max(0.0, dBeat);
+    dr.wingLiftPulse = lerp(dr.wingLiftPulse, clamp(downstroke * dr.flapAmp * 0.72, 0, 1), 1.0 - Math.exp(-dt * 12.0));
+
+    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * 2.8));
+    dr.vy += (downstroke - upstroke) * 5.4 * dr.flapAmp * dt;
+    dr.x = clamp(dr.x + Math.sin(dr.yaw) * dr.fwdSpeed * dt, -620, 620);
+    dr.z = clamp(dr.z + Math.cos(dr.yaw) * dr.fwdSpeed * dt, -600, 480);
+    dr.y = Math.max(groundRestY + 2.0, dr.y + dr.vy * dt);
+
+    const heaveAmp = lerp(0.46, 0.74, dr.hoverMix) * dr.flapAmp * dr.scale;
+    dr.heaveY = -beat * heaveAmp;
+    dr.pitchBob = Math.cos(p) * lerp(0.055, 0.09, dr.hoverMix) * dr.flapAmp;
+    const flightPitch = clamp(-Math.atan2(dr.vy, Math.max(8.0, dr.fwdSpeed)), -0.45, 0.45);
+    dr.pitch = lerp(dr.pitch, lerp(flightPitch, -0.42, dr.hoverMix), 1.0 - Math.exp(-dt * 3.8));
+  }
   // ---- STATE 1: GROUNDED (Perched / Walking on Terrain with Legs Planted!) ----
-  if (dr.flightState === 'ground') {
+  else if (dr.flightState === 'ground') {
     dr.foldMix = lerp(dr.foldMix, 1.0, 1.0 - Math.exp(-dt * 4.2));
     dr.glideMix = lerp(dr.glideMix, 0.0, 1.0 - Math.exp(-dt * 4.0));
     dr.hoverMix = lerp(dr.hoverMix, 0.0, 1.0 - Math.exp(-dt * 5.0));
     dr.hoverMode = false;
+    dr.manualRoll = 0.0;
+    dr.flapAmp = lerp(dr.flapAmp, 1.0, 1.0 - Math.exp(-dt * 4.0));
     dr.pitch = lerp(dr.pitch, 0.0, 1.0 - Math.exp(-dt * 5.0));
     dr.roll = lerp(dr.roll, 0.0, 1.0 - Math.exp(-dt * 6.0));
     dr.vy = 0;
     dr.wingLiftPulse = lerp(dr.wingLiftPulse, 0, 1.0 - Math.exp(-dt * 6.0));
-    dr.heaveY = Math.sin(nowSec * 1.65) * 0.045 * dr.scale; // calm chest breathing
+    dr.heaveY = Math.sin(nowSec * 1.65) * 0.045 * dr.scale;
     dr.pitchBob = Math.sin(nowSec * 1.65 - 0.5) * 0.012;
     dr.tailPhase += 1.2 * dt;
 
@@ -7343,83 +7594,107 @@ function updateMountedDragon(dr, dt, nowSec) {
     const gNow = queryGround(dr.x, dr.z, false);
     dr.y = lerp(dr.y, Math.max(gNow.y, WATER_Y + 0.2) + DRAGON_GROUND_H * dr.scale, 1.0 - Math.exp(-dt * 12.0));
 
-    // TAKEOFF trigger: Space alone -> Vertical Takeoff straight into Hover! W + Space -> Forward Running Takeoff!
+    // TAKEOFF trigger:
+    // Very first takeoff -> Choreographed Cinematic Showcase!
+    // Subsequent takeoffs: Space alone -> Vertical Takeoff into Hover; W + Space -> Forward Takeoff!
     if (climbIn > 0) {
-      if (fwdIn > 0.25 || boostIn > 0) {
+      if (!dr.hasDoneFirstTakeoff) {
+        startFirstTakeoffShowcase(dr);
+      } else if (fwdIn > 0.25 || boostIn > 0) {
         dr.flightState = 'takeoff';
-        dr.vy = 7.8;
-        dr.fwdSpeed = Math.max(dr.fwdSpeed, 12.0);
-        dr.flapPhase = 0.25;
-        dr.lastFlapCos = 1.0;
+        dr.y += 0.45;
+        dr.vy = 8.4;
+        dr.fwdSpeed = Math.max(dr.fwdSpeed, 14.0);
+        dr.targetSpeed = boostIn ? 30.0 : 20.0;
+        dr.flapAmp = 1.28;
+        dr.takeoffGrace = 0.60;
+        dr.flapPhase = 1.65;
+        dr.lastFlapCos = 0.1;
         dr.glideManual = false;
         dr.hoverMode = false;
         dr.hoverPitchOffset = 0.0;
         dr.autoLand = false;
         playDragonRoar(14);
-        playWingFlapSound(1.35);
-        showToast('🪽 Start naprzód! [V] zawis • [G] szybowanie • [E] lądowanie • [Mysz] rozglądanie 360°');
+        playWingFlapSound(1.38);
+        showToast('🪽 Start naprzód! [W]/[S] prędkość • [Q]/[.] roll • [Spacja]/[Ctrl] wysokość • [E] lądowanie');
       } else {
         startVerticalHoverTakeoff(dr);
       }
     }
   } else {
-    // ---- STATE 2: AIRBORNE (Takeoff, Flying, Stationary Hover, Gliding, Landing Flare) ----
+    // ---- STATE 2: AIRBORNE (Takeoff, Flying, Stationary Hover, Gliding, Auto-Landing) ----
     dr.foldMix = lerp(dr.foldMix, 0.0, 1.0 - Math.exp(-dt * 5.2));
-    if (dr.flightState === 'takeoff' && agl > 5.5) {
+    if (dr.flightState === 'takeoff' && (agl > 5.0 || dr.autoLand)) {
       dr.flightState = 'flying';
     }
 
-    // Steering & orientation control (in hover: A/D rotates yaw 360° crisply in place, W/S tilts pitch orientation!)
-    const turnRate = dr.hoverMode ? 2.15 : ((dr.fwdSpeed < 6.0 ? 1.65 : 1.15) * (boostIn ? 1.15 : 1.0));
+    // Steering & orientation control (in hover: A/D rotates yaw 360° in place, W/S tilts pitch orientation!)
+    const turnRate = dr.hoverMode ? 2.15 : ((dr.fwdSpeed < 6.0 ? 1.65 : 1.22) * (boostIn ? 1.15 : 1.0));
     dr.yaw = wrapAngle(dr.yaw + turnIn * turnRate * dt);
     if (dr.hoverMode) {
       if (Math.abs(fwdIn) > 0.05) {
-        // W pitches nose downward (+pitch), S tilts nose upward (-pitch) while staying stationary!
         dr.hoverPitchOffset = clamp((dr.hoverPitchOffset || 0) + fwdIn * 1.15 * dt, -0.42, 0.68);
       }
     } else {
       dr.hoverPitchOffset = lerp(dr.hoverPitchOffset || 0, 0.0, 1.0 - Math.exp(-dt * 4.0));
     }
-    const bankScale = (1.0 - dr.hoverMix * 0.65);
-    const tgtRoll = clamp(turnIn * (0.42 + clamp(dr.fwdSpeed / 36.0, 0, 0.28)) * bankScale, -0.68, 0.68);
-    dr.roll = lerp(dr.roll, tgtRoll, 1.0 - Math.exp(-dt * 4.5));
 
-    // Airspeed control (stationary 0.0 m/s in Hover Mode!)
-    let tgtSpeed = 16.5;
-    if (dr.hoverMode) {
-      tgtSpeed = 0.0;
-    } else if (dr.autoLand) {
-      tgtSpeed = clamp(agl * 1.1, 2.5, 13.0);
-    } else if (fwdIn > 0.05) {
-      tgtSpeed = boostIn ? 38.0 : 25.5;
-    } else if (fwdIn < -0.05) {
-      tgtSpeed = 0.0; // braking slows smoothly into stationary hover!
-    } else if (dr.glideManual) {
-      tgtSpeed = 22.0;
+    // Manual Roll (Q / , = left, . = right) + natural banking on turns (amplified when boosting)
+    if (Math.abs(rollIn) > 0.01) {
+      dr.manualRoll = clamp(dr.manualRoll + rollIn * 1.95 * dt, -1.25, 1.25);
     } else {
-      tgtSpeed = 15.5;
+      dr.manualRoll = lerp(dr.manualRoll, 0.0, 1.0 - Math.exp(-dt * 2.8));
     }
-    dr.fwdSpeed = lerp(dr.fwdSpeed, tgtSpeed, 1.0 - Math.exp(-dt * (dr.hoverMode || fwdIn < -0.05 ? 3.8 : 1.9)));
+    const bankScale = (1.0 - dr.hoverMix * 0.55);
+    const turnBank = -turnIn * (0.42 + clamp(dr.fwdSpeed / 34.0, 0, 0.34) + (boostIn ? 0.20 : 0.0)) * bankScale;
+    const tgtRoll = clamp(turnBank + dr.manualRoll, -1.35, 1.35);
+    dr.roll = lerp(dr.roll, tgtRoll, 1.0 - Math.exp(-dt * 5.2));
 
-    // Smooth Hover Animation Blend (1.0 in stationary hover or very low speed!)
-    const isClimbing = climbIn > 0 || dr.flightState === 'takeoff';
+    // Continuous Speed Control (W accelerates, S decelerates smoothly down to 0 hover; Shift raises cap to 44 m/s!)
+    if (dr.hoverMode) {
+      dr.targetSpeed = 0.0;
+    } else if (dr.autoLand) {
+      dr.targetSpeed = clamp(agl * 0.85, 1.8, 11.0);
+    } else {
+      const maxSpd = boostIn ? 44.0 : 32.0;
+      if (fwdIn > 0.05) {
+        dr.targetSpeed = clamp(dr.targetSpeed + fwdIn * (boostIn ? 22.0 : 14.5) * dt, 0.0, maxSpd);
+      } else if (fwdIn < -0.05) {
+        dr.targetSpeed = clamp(dr.targetSpeed + fwdIn * 17.5 * dt, 0.0, maxSpd);
+      } else if (boostIn) {
+        dr.targetSpeed = clamp(dr.targetSpeed + 18.0 * dt, 0.0, maxSpd);
+      } else if (dr.targetSpeed > 32.0) {
+        dr.targetSpeed = lerp(dr.targetSpeed, 30.0, 1.0 - Math.exp(-dt * 1.6));
+      }
+    }
+    dr.fwdSpeed = lerp(dr.fwdSpeed, dr.targetSpeed, 1.0 - Math.exp(-dt * (dr.hoverMode || fwdIn < -0.05 ? 4.2 : 2.6)));
+
+    // Smooth Hover Animation Blend (1.0 in stationary hover or near-zero speed!)
+    const isClimbing = climbIn > 0 || (dr.flightState === 'takeoff' && !dr.autoLand);
     const isDescending = descIn > 0 || dr.autoLand;
-    const isHovering = dr.hoverMode || (dr.fwdSpeed < 4.5 && dr.flightState !== 'takeoff');
-    const wantHover = isHovering ? clamp(1.0 - dr.fwdSpeed / 5.5, 0.0, 1.0) : 0.0;
-    dr.hoverMix = lerp(dr.hoverMix, dr.hoverMode ? 1.0 : wantHover, 1.0 - Math.exp(-dt * 3.4));
+    const isHovering = dr.hoverMode || (dr.fwdSpeed < 3.8 && dr.flightState !== 'takeoff' && !dr.autoLand);
+    const wantHover = isHovering ? clamp(1.0 - dr.fwdSpeed / 4.8, 0.0, 1.0) : 0.0;
+    dr.hoverMix = lerp(dr.hoverMix, dr.hoverMode ? 1.0 : wantHover, 1.0 - Math.exp(-dt * 3.6));
 
     // Gliding vs active flapping
     const wantGlide = (dr.glideManual && !isClimbing && !isHovering && !dr.autoLand && agl > 8.0) ? 1.0 : 0.0;
     dr.glideMix = lerp(dr.glideMix, wantGlide, 1.0 - Math.exp(-dt * 3.0));
     const flapStrength = 1.0 - dr.glideMix;
 
-    // Wingbeat frequency: faster & deeper during stationary hover, takeoff, or climb!
-    const effort = dr.hoverMix > 0.4 ? (1.28 + (isClimbing ? 0.16 : 0.0)) : (isClimbing ? 1.32 : (boostIn ? 1.18 : (isDescending ? 0.72 : 1.0)));
-    const beatRate = 3.55 * effort * (1.0 - dr.glideMix * 0.75);
-    dr.flapPhase += beatRate * dt;
-    dr.tailPhase += (2.5 + flapStrength * 1.6 + dr.hoverMix * 0.8) * dt;
+    // Wingbeat amplitude & frequency directly coupled to speed, climb effort, and hover!
+    const spdNorm = clamp(dr.fwdSpeed / 40.0, 0.0, 1.0);
+    let tgtFlapAmp = 0.68 + spdNorm * 0.68; // 0.68 at slow cruise -> 1.36 at high speed
+    if (isClimbing) tgtFlapAmp += 0.22;
+    else if (isDescending) tgtFlapAmp *= 0.78;
+    if (dr.hoverMix > 0.35) tgtFlapAmp = Math.max(tgtFlapAmp, 1.08 + (isClimbing ? 0.22 : 0.0));
+    dr.flapAmp = lerp(dr.flapAmp, clamp(tgtFlapAmp, 0.55, 1.48), 1.0 - Math.exp(-dt * 3.8));
 
-    // REALISTIC AERODYNAMIC WINGBEAT LIFT & VERTICAL OSCILLATION!
+    const effort = (0.86 + spdNorm * 0.42) * (isClimbing ? 1.24 : (isDescending ? 0.78 : 1.0)) * (1.0 + dr.hoverMix * 0.22);
+    const beatRate = 3.45 * effort * (1.0 - dr.glideMix * 0.75);
+    dr.flapPhase += beatRate * dt;
+    dr.tailPhase += (2.5 + flapStrength * (1.4 + spdNorm * 1.1) + dr.hoverMix * 0.8) * dt;
+
+    // REALISTIC ZERO-MEAN AERODYNAMIC WINGBEAT OSCILLATION (never drags takeoff down!)
     const p = dr.flapPhase;
     const beat = Math.sin(p) + 0.18 * Math.sin(2.0 * p);
     const dBeat = Math.cos(p) + 0.36 * Math.cos(2.0 * p);
@@ -7427,44 +7702,41 @@ function updateMountedDragon(dr, dt, nowSec) {
     // Synchronized leathery wing-whoosh audio on each downstroke
     const curCos = Math.cos(p);
     if (flapStrength > 0.35 && dr.lastFlapCos >= 0 && curCos < 0) {
-      playWingFlapSound(effort * flapStrength * (1.0 + dr.hoverMix * 0.18));
+      playWingFlapSound(effort * flapStrength * (0.82 + dr.flapAmp * 0.26));
     }
     dr.lastFlapCos = curCos;
 
     const downstroke = Math.max(0.0, -dBeat);
     const upstroke = Math.max(0.0, dBeat);
-    dr.wingLiftPulse = lerp(dr.wingLiftPulse, clamp(downstroke * flapStrength * effort * 0.78, 0, 1), 1.0 - Math.exp(-dt * 12.0));
+    dr.wingLiftPulse = lerp(dr.wingLiftPulse, clamp(downstroke * flapStrength * dr.flapAmp * 0.72, 0, 1), 1.0 - Math.exp(-dt * 12.0));
 
-    // Target vertical velocity
+    // Target vertical velocity (autoLand checked FIRST so E always works immediately!)
     let desiredVy = 0.0;
-    if (dr.flightState === 'takeoff') {
-      desiredVy = 6.8;
-      if (dr.hoverMode) dr.hoverTargetY = Math.max(dr.hoverTargetY, dr.y + 1.8);
-    } else if (dr.autoLand) {
+    if (dr.autoLand) {
       if (!dryGround && agl < 7.0) desiredVy = 0.0;
-      else desiredVy = -clamp(agl * 0.52, 2.0, 9.5);
+      else desiredVy = -clamp(agl * 0.65, 2.8, 10.5);
     } else if (climbIn > 0) {
-      desiredVy = boostIn ? 12.5 : (dr.hoverMode ? 6.5 : 8.2);
-      if (dr.hoverMode) dr.hoverTargetY = dr.y + desiredVy * dt * 2.0;
+      desiredVy = boostIn ? 13.5 : (dr.hoverMode ? 7.8 : 9.2);
+      if (dr.hoverMode) dr.hoverTargetY = dr.y + desiredVy * 0.35;
     } else if (descIn > 0) {
-      desiredVy = boostIn ? -15.0 : (dr.hoverMode ? -6.5 : -8.8);
-      if (dr.hoverMode) dr.hoverTargetY = dr.y + desiredVy * dt * 2.0;
+      desiredVy = boostIn ? -15.0 : (dr.hoverMode ? -7.2 : -9.4);
+      if (dr.hoverMode) dr.hoverTargetY = dr.y + desiredVy * 0.35;
+    } else if (dr.flightState === 'takeoff') {
+      desiredVy = 7.2;
+      if (dr.hoverMode) dr.hoverTargetY = Math.max(dr.hoverTargetY, dr.y + 2.0);
     } else if (dr.hoverMode) {
-      // Gently hold hover altitude so the dragon stays stationary while bobbing smoothly up & down!
-      desiredVy = clamp((dr.hoverTargetY - dr.y) * 1.6, -3.5, 3.5);
+      desiredVy = clamp((dr.hoverTargetY - dr.y) * 1.8, -4.0, 4.0);
     } else if (dr.glideMix > 0.5) {
       desiredVy = -1.15;
     }
 
-    // Physical wingbeat vertical force: gravity settles between beats, downstroke lifts up!
-    const hoverMult = 1.0 + dr.hoverMix * 0.32;
-    const gravityPull = 7.4 * flapStrength * hoverMult;
-    const downstrokeLift = downstroke * 16.8 * flapStrength * hoverMult;
-    const strokeAccel = downstrokeLift - gravityPull - upstroke * 2.2 * flapStrength;
+    // Zero-mean vertical wingbeat pulse: lifts up on downstroke, settles gently on upstroke!
+    const hoverMult = 1.0 + dr.hoverMix * 0.28;
+    const strokeOsc = (downstroke - upstroke) * 6.8 * flapStrength * hoverMult * (0.65 + dr.flapAmp * 0.35);
 
-    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * (dr.hoverMode ? 3.2 : 2.1)));
-    dr.vy += strokeAccel * dt * (dr.hoverMode ? 0.52 : 0.62);
-    dr.vy = clamp(dr.vy, -18.0, 16.0);
+    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * (dr.autoLand || climbIn > 0 || descIn > 0 ? 4.2 : 2.8)));
+    dr.vy += strokeOsc * dt * (dr.hoverMode ? 0.45 : 0.52);
+    dr.vy = clamp(dr.vy, -18.0, 17.5);
 
     // Move dragon in 3D space (zero horizontal drift in stationary hover!)
     const horizSpd = dr.fwdSpeed;
@@ -7473,22 +7745,22 @@ function updateMountedDragon(dr, dt, nowSec) {
     dr.y += dr.vy * dt;
     if (dr.y > 235.0) { dr.y = 235.0; dr.vy = Math.min(dr.vy, 0); }
 
-    // Counter-phase elastic body heave & pitch bob synchronized to wingbeat!
-    const heaveAmp = lerp(0.48, 0.74, dr.hoverMix) * flapStrength * dr.scale;
+    // Counter-phase elastic body heave & pitch bob scaled by wingbeat amplitude!
+    const heaveAmp = lerp(0.42, 0.70, dr.hoverMix) * flapStrength * dr.flapAmp * dr.scale;
     dr.heaveY = -beat * heaveAmp;
-    dr.pitchBob = Math.cos(p) * lerp(0.060, 0.095, dr.hoverMix) * flapStrength;
+    dr.pitchBob = Math.cos(p) * lerp(0.052, 0.088, dr.hoverMix) * flapStrength * dr.flapAmp;
 
     // Distinct upright body pitch when hovering (with live W/S pitch orientation control!)
-    const flightPitch = clamp(-Math.atan2(dr.vy, Math.max(8.0, horizSpd)), -0.44, 0.48);
+    const flightPitch = clamp(-Math.atan2(dr.vy, Math.max(8.0, horizSpd)), -0.46, 0.48);
     const hoverPitch = clamp(-0.46 + (dr.hoverPitchOffset || 0), -0.82, 0.35);
     let tgtPitch = lerp(flightPitch, hoverPitch, dr.hoverMix);
     if ((dr.autoLand || descIn > 0) && dryGround && agl < 5.5) {
-      tgtPitch = -0.24;
-      dr.fwdSpeed = lerp(dr.fwdSpeed, 2.2, 1.0 - Math.exp(-dt * 3.5));
+      tgtPitch = -0.22;
+      dr.fwdSpeed = lerp(dr.fwdSpeed, 1.8, 1.0 - Math.exp(-dt * 3.8));
     }
-    dr.pitch = lerp(dr.pitch, tgtPitch, 1.0 - Math.exp(-dt * 3.8));
+    dr.pitch = lerp(dr.pitch, tgtPitch, 1.0 - Math.exp(-dt * 4.0));
 
-    // Terrain clearance, water skimming & smooth touchdown landing!
+    // Terrain clearance, water skimming & reliable touchdown landing!
     const gAfter = queryGround(dr.x, dr.z, false);
     const isOverWater = gAfter.y <= WATER_Y + 0.25;
     const minWaterY = WATER_Y + 2.6 * dr.scale;
@@ -7500,19 +7772,21 @@ function updateMountedDragon(dr, dt, nowSec) {
         dr.vy = Math.max(0.5, dr.vy);
         if (dr.autoLand) {
           dr.autoLand = false;
-          showToast('🌊 Nad jeziorem nie można wylądować — leć nad brzeg!');
+          showToast('🌊 Nad jeziorem nie można wylądować — leć nad brzeg i wciśnij [E]!');
         }
       }
-    } else if (dr.y <= landY + 0.15) {
+    } else if (dr.takeoffGrace <= 0 && dr.y <= landY + 0.22) {
       dr.y = landY;
-      if (dr.vy <= 1.2 || dr.autoLand || descIn > 0) {
+      if (dr.vy <= 1.8 || dr.autoLand || descIn > 0) {
         dr.flightState = 'ground';
         dr.vy = 0;
-        dr.fwdSpeed = Math.min(dr.fwdSpeed, 3.0);
+        dr.fwdSpeed = Math.min(dr.fwdSpeed, 2.5);
+        dr.targetSpeed = 16.0;
         dr.autoLand = false;
         dr.glideManual = false;
         dr.hoverMode = false;
         dr.hoverMix = 0.0;
+        dr.manualRoll = 0.0;
         playDragonLandSound();
         showToast('🛬 Wylądowano! Wciśnij [F]/[R], aby zejść, lub [Spacja], aby znów wystartować');
       } else {
@@ -7979,10 +8253,11 @@ function renderDragon(dr, passGlass, camX = 0, camZ = 0, maxDist = 280.0) {
     if (dragonBuf.jawDetail) drawBuf(dragonBuf.jawDetail, mJaw, fg * 0.95, fg * 0.42, fg * 0.04, 1, 1, 1);
 
     // 3. Multi-jointed Bat-Like Wings (Cruising vs Deep Rowing Hover vs Ground Folded/Flaring!)
+    const fAmp = dr.flapAmp || 1.0;
     const glideDihedral = 0.16 + Math.sin(dr.tailPhase * 0.45) * 0.04;
-    const cruiseInner = lerp(beat * 0.66, glideDihedral, gMix);
-    const cruiseOuter = lerp(beatLag * 0.72 - 0.12, -0.08 + Math.sin(dr.tailPhase * 0.45 - 0.6) * 0.05, gMix);
-    const cruiseSweep = lerp(Math.cos(p) * 0.16, -0.10 - dr.swoopDepth * 0.28, gMix);
+    const cruiseInner = lerp(beat * 0.64 * fAmp, glideDihedral, gMix);
+    const cruiseOuter = lerp(beatLag * 0.70 * fAmp - 0.12, -0.08 + Math.sin(dr.tailPhase * 0.45 - 0.6) * 0.05, gMix);
+    const cruiseSweep = lerp(Math.cos(p) * 0.16 * fAmp, -0.10 - dr.swoopDepth * 0.28, gMix);
 
     // Distinct Hover Wingbeat: steeper vertical stroke + strong forward-backward cupping/rowing sweep!
     const hoverInner = beat * 0.86 + 0.14;
@@ -9912,9 +10187,22 @@ function frame(now) {
       const kmh = Math.round(Math.abs(dr.fwdSpeed) * 3.6);
       document.getElementById('drgSpdVal').textContent = kmh;
       document.getElementById('drgAltVal').textContent = agl;
+      const throtPct = dr.flightState === 'ground' ? 0 : Math.round((dr.targetSpeed / 32.0) * 100);
+      const tValEl = document.getElementById('drgThrotVal');
+      const tFillEl = document.getElementById('drgThrotFill');
+      if (tValEl) {
+        tValEl.textContent = throtPct > 100 ? `BOOST ${throtPct}%` : `${throtPct}%`;
+        tValEl.className = throtPct > 100 ? 'boost' : '';
+      }
+      if (tFillEl) {
+        tFillEl.style.width = `${clamp((dr.targetSpeed / 32.0) * 100, 0, 100).toFixed(0)}%`;
+        tFillEl.className = throtPct > 100 ? 'boost' : '';
+      }
       document.getElementById('drgLiftFill').style.width = `${clamp(dr.wingLiftPulse * 100, 0, 100).toFixed(0)}%`;
       const sp = document.getElementById('drgStatePill');
-      if (dr.flightState === 'ground') {
+      if (dr.introFlight) {
+        sp.textContent = 'POKAZ'; sp.className = 'air';
+      } else if (dr.flightState === 'ground') {
         sp.textContent = 'ZIEMIA'; sp.className = '';
       } else if (dr.autoLand) {
         sp.textContent = 'LĄDOWANIE'; sp.className = 'air';
@@ -9934,7 +10222,6 @@ function frame(now) {
       tFlap.className = 'car-tag' + (dr.wingLiftPulse > 0.35 ? ' lit-g' : '');
       document.getElementById('tagDrgHover').className = 'car-tag' + (dr.hoverMode || dr.hoverMix > 0.65 ? ' lit-g' : '');
       document.getElementById('tagDrgGlide').className = 'car-tag' + (dr.glideMix > 0.5 ? ' lit-b' : '');
-      document.getElementById('tagDrgLand').className = 'car-tag' + (dr.autoLand ? ' lit-a' : '');
       document.getElementById('tagDrgFire').className = 'car-tag' + (dr.fireTimer > 0 ? ' lit' : '');
     } else {
       pBox.style.display = 'none';
