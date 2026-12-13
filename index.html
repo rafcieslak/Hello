@@ -3,11 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v39 — Interaktywna Gra 3D (Smok: 2 Joysticki Lotu, Głowa 360°, Przepustnica &amp; Roll + Auta)</title>
+<title>Radziejewo 3D v45 — Interaktywna Gra 3D (Kinowy Start 360° + Słup Ognia, Zawracanie na Granicy, Burza)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
   #glcanvas { display: block; width: 100vw; height: 100vh; }
+  #lightningFlash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 15;
+    opacity: 0; mix-blend-mode: screen;
+    background: radial-gradient(circle at 50% 32%, rgba(245, 250, 255, 0.98) 0%, rgba(196, 224, 255, 0.72) 48%, rgba(139, 92, 246, 0.32) 100%);
+  }
 
   /* HUD Layout */
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
@@ -523,6 +528,7 @@
 <body>
 
 <canvas id="glcanvas"></canvas>
+<div id="lightningFlash"></div>
 
 <!-- Always-available button to bring back / hide all sliders, map & HUD panels -->
 <button id="btnToggleHud" title="Pokaż / ukryj wszystkie panele, suwaki i mapę (H)">🎛️ Panel i Mapa</button>
@@ -1062,6 +1068,70 @@ const fsSrc = `
     vec3 n = normalize(vNor);
     vec3 baseCol = vCol.rgb;
     float baseAlpha = vCol.a;
+    // ===== VOLUMETRIC FLUFFY SEMI-TRANSPARENT CLOUD SHADER (Mode 8 = Cumulus, Mode 9 = Storm Supercell) =====
+    if (uSnowMode > 7.5) {
+      vec3 viewDirC = normalize(uCamPos - vWorldPos);
+      float isStorm = step(8.5, uSnowMode);
+      // Animated 3D multi-octave wispy fBM vapor noise in world space
+      vec3 pC = vWorldPos * (isStorm > 0.5 ? 0.026 : 0.042) + vec3(uCloudTime * 0.035, uCloudTime * 0.012, -uCloudTime * 0.018);
+      float n1 = sin(pC.x * 1.7 + cos(pC.z * 1.4 + pC.y * 0.9)) * cos(pC.y * 1.5 - sin(pC.x * 1.1));
+      float n2 = sin(pC.x * 3.8 - pC.z * 3.1 + pC.y * 2.4) * cos(pC.z * 3.4 + pC.x * 2.7);
+      float n3 = sin(pC.x * 7.6 + pC.y * 6.9 - pC.z * 6.4);
+      float fbm = n1 * 0.52 + n2 * 0.31 + n3 * 0.17; // roughly -1..+1
+
+      // Softly perturb cloud normal with billowy vapor turbulence
+      vec3 nFluff = normalize(n + vec3(n2 * 0.24, n1 * 0.18, n3 * 0.22));
+      float ndv = abs(dot(n, viewDirC));
+
+      // Fluffy semi-transparent smoothed silhouette edge falloff (fades outer edges into soft wispy vapor!)
+      float edgeSoft = smoothstep(0.05, isStorm > 0.5 ? 0.56 : 0.64, ndv + fbm * 0.24);
+      float wispMask = smoothstep(-0.62, 0.35, fbm + ndv * 0.85);
+      float opScale = (uCarGloss > 0.001) ? uCarGloss : (isStorm > 0.5 ? 0.88 : 0.82);
+      float cloudAlpha = clamp(edgeSoft * wispMask * opScale, 0.0, 0.94);
+
+      // Multi-hue atmospheric cloud shading: wrapped sunlight + vertical color temperature + silver lining!
+      float sunWrap = clamp((dot(nFluff, uSunDir) + 0.58) / 1.58, 0.0, 1.0);
+      float sunCore = pow(sunWrap, isStorm > 0.5 ? 1.55 : 1.15);
+      float hemiC = clamp(0.5 + 0.5 * nFluff.y, 0.0, 1.0);
+      // Forward scattering (Henyey-Greenstein-like silver lining glowing through translucent fluffy rims!)
+      float fwdScat = pow(max(dot(-viewDirC, uSunDir), 0.0), 3.6);
+      float silverRim = (1.0 - smoothstep(0.10, 0.72, ndv)) * (0.35 + 0.65 * sunWrap + fwdScat * 1.15);
+
+      // Rich multi-color palette: cool indigo/blue-violet undersides -> slate/lavender mids -> warm sunlit crowns
+      vec3 colUnder, colMid, colCrown;
+      if (isStorm > 0.5) {
+        // Supercell storm: deep bruised indigo-slate belly -> cold storm-teal/purple body -> silver-pewter sunlit top
+        colUnder = vec3(0.11, 0.14, 0.23) * (0.7 + 0.5 * uAmbCol);
+        colMid   = mix(vec3(0.25, 0.29, 0.40), vec3(0.32, 0.30, 0.43), 0.5 + 0.5 * n1) * (0.65 + 0.65 * uAmbCol);
+        colCrown = mix(vec3(0.62, 0.66, 0.76), uSunCol * 0.95 + vec3(0.18, 0.16, 0.20), 0.52);
+      } else {
+        // Fair-weather cumulus: soft sky-blue/lavender shadow belly -> crisp pearl mid -> warm cream/gold sunlit top
+        colUnder = mix(uAmbCol * 0.88, vec3(0.50, 0.58, 0.74), 0.42);
+        colMid   = mix(vec3(0.76, 0.81, 0.89), uAmbCol * 1.15 + uSunCol * 0.25, 0.45);
+        colCrown = mix(vec3(0.96, 0.95, 0.93), uSunCol * 1.18 + vec3(0.14, 0.11, 0.08), 0.58);
+      }
+
+      // Blend base vertex AO color with multi-hue atmospheric gradient
+      float shadeH = clamp(hemiC * 0.62 + sunCore * 0.38 + fbm * 0.12, 0.0, 1.0);
+      vec3 cloudCol = shadeH < 0.5
+        ? mix(colUnder, colMid, shadeH * 2.0)
+        : mix(colMid, colCrown, (shadeH - 0.5) * 2.0);
+      cloudCol = mix(cloudCol, cloudCol * (0.55 + 0.65 * baseCol), isStorm > 0.5 ? 0.65 : 0.25) * uTint;
+
+      // Add luminous sunlit silver-lining rim + internal sheet-lightning glow radiating through fluffy edges!
+      cloudCol += uSunCol * silverRim * (isStorm > 0.5 ? 0.26 : 0.42);
+      cloudCol += uEmissive * (0.65 + 0.55 * (1.0 - ndv) + 0.25 * max(0.0, fbm));
+
+      float distC = length(vWorldPos - uCamPos);
+      float fogTC = clamp((distC - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
+      float fogC = fogTC * fogTC;
+      cloudCol = mix(min(cloudCol, 1.0), uFogCol, fogC * 0.88);
+      cloudAlpha *= (1.0 - smoothstep(0.72, 1.0, fogC));
+      if (cloudAlpha < 0.015) discard;
+      gl_FragColor = vec4(cloudCol, cloudAlpha);
+      return;
+    }
+
     float snowCov = 0.0;
 
     // Winter dormant palette & real variable-depth x (mm) snowpack shading
@@ -4479,7 +4549,7 @@ function cycleIndoorLights() {
   }
   const labels = ['Auto', 'Włączone', 'Wyłączone'];
   syncLightsUI();
-  playTone(indoorLightMode === 2 ? 320 : 580, indoorLightMode === 2 ? 220 : 760, 0.09, 0.04, 'sine');
+  playSwitchClick(indoorLightMode !== 2);
   showToast(`💡 Oświetlenie: ${labels[indoorLightMode]}`);
 }
 
@@ -4724,9 +4794,61 @@ function resolveCircleSegment(pos, r, seg) {
   return { hit: false, nx: 0, nz: 0 };
 }
 
-// ===================== PROCEDURAL WEB AUDIO ENGINE =====================
+// ===================== REALISTIC PROCEDURAL SOUND DESIGN ENGINE =====================
 let audioCtx = null, audioEnabled = true;
-let evOsc1 = null, evOsc2 = null, evGain = null;
+let masterGain = null, masterComp = null;
+let evOsc1 = null, evOsc2 = null, evGain = null, evTireGain = null, evTireFilter = null;
+let noiseWhiteBuf = null, noisePinkBuf = null, noiseBrownBuf = null;
+let distortCurve = null;
+
+// Continuous Dynamic Ambience & Fire Loops
+let windLowGain = null, windLowFlt = null;
+let windHighGain = null, windHighFlt = null;
+let windWhistleGain = null, windWhistleFlt = null;
+let fireRoarGain = null, fireRoarFlt = null;
+let fireHissGain = null, fireHissFlt = null;
+let fireCrackleAccum = 0.0;
+let windGustPhase = 0.0;
+
+function makeNoiseBuffer(ctx, type, seconds = 3.0) {
+  const len = Math.floor(ctx.sampleRate * seconds);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  if (type === 'white') {
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  } else if (type === 'pink') {
+    let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99886*b0 + w*0.0555179;
+      b1 = 0.99332*b1 + w*0.0750759;
+      b2 = 0.96900*b2 + w*0.1538520;
+      b3 = 0.86650*b3 + w*0.3104856;
+      b4 = 0.55000*b4 + w*0.5329522;
+      b5 = -0.7616*b5 - w*0.0168980;
+      d[i] = (b0+b1+b2+b3+b4+b5+b6 + w*0.5362) * 0.11;
+      b6 = w * 0.115926;
+    }
+  } else {
+    // Smooth brown noise with gentle DC-leak
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      last = (last + 0.055 * w) / 1.055;
+      d[i] = clamp(last * 3.4, -1, 1);
+    }
+  }
+  return buf;
+}
+
+function makeDistortionCurve(amount = 24) {
+  const n = 256, curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
 
 function initAudio() {
   if (audioCtx) {
@@ -4737,12 +4859,30 @@ function initAudio() {
   if (!AC) return;
   audioCtx = new AC();
 
-  // Subtle Tesla dual-motor EV whine
+  // Master compressor + gain bus (prevents clipping during intense roar + fire + wind)
+  masterComp = audioCtx.createDynamicsCompressor();
+  masterComp.threshold.value = -14;
+  masterComp.knee.value = 18;
+  masterComp.ratio.value = 4.5;
+  masterComp.attack.value = 0.008;
+  masterComp.release.value = 0.18;
+
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = audioEnabled ? 0.92 : 0.0;
+  masterComp.connect(masterGain);
+  masterGain.connect(audioCtx.destination);
+
+  noiseWhiteBuf = makeNoiseBuffer(audioCtx, 'white', 3.0);
+  noisePinkBuf  = makeNoiseBuffer(audioCtx, 'pink', 3.5);
+  noiseBrownBuf = makeNoiseBuffer(audioCtx, 'brown', 4.0);
+  distortCurve  = makeDistortionCurve(28);
+
+  // 1. Vehicle Dual-Motor EV / Engine + Tire Road Noise
   evGain = audioCtx.createGain();
   evGain.gain.value = 0.0;
   const lp = audioCtx.createBiquadFilter();
   lp.type = 'lowpass'; lp.frequency.value = 950;
-  evGain.connect(lp); lp.connect(audioCtx.destination);
+  evGain.connect(lp); lp.connect(masterComp);
 
   evOsc1 = audioCtx.createOscillator();
   evOsc1.type = 'sine'; evOsc1.frequency.value = 110;
@@ -4753,164 +4893,572 @@ function initAudio() {
   evOsc2.type = 'triangle'; evOsc2.frequency.value = 220;
   const g2 = audioCtx.createGain(); g2.gain.value = 0.25;
   evOsc2.connect(g2); g2.connect(evGain); evOsc2.start();
+
+  const tireSrc = audioCtx.createBufferSource();
+  tireSrc.buffer = noisePinkBuf; tireSrc.loop = true;
+  evTireFilter = audioCtx.createBiquadFilter();
+  evTireFilter.type = 'bandpass'; evTireFilter.frequency.value = 320; evTireFilter.Q.value = 0.85;
+  evTireGain = audioCtx.createGain(); evTireGain.gain.value = 0.0;
+  tireSrc.connect(evTireFilter); evTireFilter.connect(evTireGain); evTireGain.connect(masterComp);
+  tireSrc.start();
+
+  // 2. Continuous Altitude-Reactive Wind Engine (3 layers: Low Breeze, High-Alt Rush, Jetstream Whistle)
+  const wLowSrc = audioCtx.createBufferSource();
+  wLowSrc.buffer = noiseBrownBuf; wLowSrc.loop = true;
+  windLowFlt = audioCtx.createBiquadFilter();
+  windLowFlt.type = 'bandpass'; windLowFlt.frequency.value = 240; windLowFlt.Q.value = 0.9;
+  windLowGain = audioCtx.createGain(); windLowGain.gain.value = 0.0;
+  wLowSrc.connect(windLowFlt); windLowFlt.connect(windLowGain); windLowGain.connect(masterComp);
+  wLowSrc.start();
+
+  const wHighSrc = audioCtx.createBufferSource();
+  wHighSrc.buffer = noisePinkBuf; wHighSrc.loop = true;
+  windHighFlt = audioCtx.createBiquadFilter();
+  windHighFlt.type = 'bandpass'; windHighFlt.frequency.value = 580; windHighFlt.Q.value = 1.2;
+  windHighGain = audioCtx.createGain(); windHighGain.gain.value = 0.0;
+  wHighSrc.connect(windHighFlt); windHighFlt.connect(windHighGain); windHighGain.connect(masterComp);
+  wHighSrc.start();
+
+  const wWhistSrc = audioCtx.createBufferSource();
+  wWhistSrc.buffer = noiseWhiteBuf; wWhistSrc.loop = true;
+  windWhistleFlt = audioCtx.createBiquadFilter();
+  windWhistleFlt.type = 'bandpass'; windWhistleFlt.frequency.value = 1250; windWhistleFlt.Q.value = 6.5;
+  windWhistleGain = audioCtx.createGain(); windWhistleGain.gain.value = 0.0;
+  wWhistSrc.connect(windWhistleFlt); windWhistleFlt.connect(windWhistleGain); windWhistleGain.connect(masterComp);
+  wWhistSrc.start();
+
+  // 3. Continuous Dragon Fire-Breath Jet Roar + Blistering Hiss
+  const fRoarSrc = audioCtx.createBufferSource();
+  fRoarSrc.buffer = noiseBrownBuf; fRoarSrc.loop = true;
+  const fShaper = audioCtx.createWaveShaper();
+  fShaper.curve = distortCurve;
+  fireRoarFlt = audioCtx.createBiquadFilter();
+  fireRoarFlt.type = 'bandpass'; fireRoarFlt.frequency.value = 280; fireRoarFlt.Q.value = 1.1;
+  fireRoarGain = audioCtx.createGain(); fireRoarGain.gain.value = 0.0;
+  fRoarSrc.connect(fShaper); fShaper.connect(fireRoarFlt); fireRoarFlt.connect(fireRoarGain); fireRoarGain.connect(masterComp);
+  fRoarSrc.start();
+
+  const fHissSrc = audioCtx.createBufferSource();
+  fHissSrc.buffer = noiseWhiteBuf; fHissSrc.loop = true;
+  fireHissFlt = audioCtx.createBiquadFilter();
+  fireHissFlt.type = 'highpass'; fireHissFlt.frequency.value = 1950;
+  fireHissGain = audioCtx.createGain(); fireHissGain.gain.value = 0.0;
+  fHissSrc.connect(fireHissFlt); fireHissFlt.connect(fireHissGain); fireHissGain.connect(masterComp);
+  fHissSrc.start();
 }
 
-function playTone(f0, f1, dur, vol = 0.08, type = 'sine') {
+function playNoiseBurst(buf, dur, vol, fltType, freq0, freq1, Q = 1.0, attack = 0.008, delay = 0) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running' || !buf) return;
+  const t = audioCtx.currentTime + delay;
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf;
+  const offset = Math.random() * Math.max(0.1, buf.duration - dur - 0.05);
+  const flt = audioCtx.createBiquadFilter();
+  flt.type = fltType;
+  flt.Q.value = Q;
+  flt.frequency.setValueAtTime(Math.max(30, freq0), t);
+  if (freq1 !== freq0) flt.frequency.exponentialRampToValueAtTime(Math.max(30, freq1), t + dur);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.0005, t);
+  g.gain.linearRampToValueAtTime(vol, t + Math.min(attack, dur * 0.4));
+  g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+  src.connect(flt); flt.connect(g); g.connect(masterComp || audioCtx.destination);
+  src.start(t, offset, dur + 0.02);
+}
+
+function playTone(f0, f1, dur, vol = 0.08, type = 'sine', delay = 0) {
   if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
-  const t = audioCtx.currentTime;
+  const t = audioCtx.currentTime + delay;
   const o = audioCtx.createOscillator();
   const g = audioCtx.createGain();
   o.type = type;
   o.frequency.setValueAtTime(f0, t);
   o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
-  o.connect(g); g.connect(audioCtx.destination);
-  o.start(t); o.stop(t + dur);
+  g.gain.setValueAtTime(0.0005, t);
+  g.gain.linearRampToValueAtTime(vol, t + Math.min(0.008, dur * 0.25));
+  g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+  o.connect(g); g.connect(masterComp || audioCtx.destination);
+  o.start(t); o.stop(t + dur + 0.01);
 }
 
-function playStepSound(surf) {
-  if (surf !== 4 && getActiveSnowMm() >= 15) {
-    // Crisp soft winter snow crunch
-    playTone(340 + Math.random()*90, 120, 0.075, 0.032, 'sawtooth');
+// Continuous Dynamic Wind (scales smoothly with altitude + airspeed!) & Fire Breath Roar + Crackle
+function updateAmbientAudio(dt) {
+  if (!audioCtx || audioCtx.state !== 'running' || !windLowGain) return;
+  const t = audioCtx.currentTime;
+  if (!audioEnabled) {
+    windLowGain.gain.setTargetAtTime(0, t, 0.08);
+    windHighGain.gain.setTargetAtTime(0, t, 0.08);
+    windWhistleGain.gain.setTargetAtTime(0, t, 0.08);
+    fireRoarGain.gain.setTargetAtTime(0, t, 0.06);
+    fireHissGain.gain.setTargetAtTime(0, t, 0.06);
+    if (evTireGain) evTireGain.gain.setTargetAtTime(0, t, 0.08);
     return;
   }
-  const f = surf === 4 ? 155 : (surf === 2 ? 125 : 95);
-  playTone(f + Math.random()*25, 45, 0.06, 0.035, 'triangle');
-}
-function playDoorSound(isGarage, opening) {
-  if (isGarage) playTone(opening ? 95 : 130, opening ? 135 : 80, 0.45, 0.06, 'sawtooth');
-  else playTone(opening ? 220 : 320, opening ? 360 : 190, 0.14, 0.05, 'sine');
-}
-function playFalconChime(opening) {
-  playTone(opening ? 520 : 660, opening ? 780 : 440, 0.22, 0.06, 'sine');
-}
-function playBumpSound(intensity) {
-  playTone(110, 38, 0.12, Math.min(0.14, 0.04 + intensity * 0.02), 'triangle');
+
+  // Listener position, altitude above ground, and airspeed
+  const lx = (mode === 'dragon' && mountedDragon) ? mountedDragon.x : (mode === 'drive' ? car.x : player.x);
+  const ly = (mode === 'dragon' && mountedDragon) ? mountedDragon.y : (mode === 'drive' ? car.y : player.y);
+  const lz = (mode === 'dragon' && mountedDragon) ? mountedDragon.z : (mode === 'drive' ? car.z : player.z);
+  const gSurf = queryGround(lx, lz, false).y;
+  const agl = Math.max(0, ly - Math.max(gSurf, WATER_Y));
+  const airSpd = (mode === 'dragon' && mountedDragon)
+    ? Math.hypot(mountedDragon.fwdSpeed || 0, mountedDragon.vy || 0)
+    : (mode === 'drive' ? Math.abs(car.speed || 0) : 0);
+
+  // Check if player is indoors (muffle wind when inside the house)
+  const insideHouse = (mode === 'walk' && lx > -4.5 && lx < 19.5 && lz > -20.5 && lz < 0.5 && agl < 8.5);
+  const indoorAtt = insideHouse ? 0.18 : 1.0;
+
+  windGustPhase += dt * (0.45 + clamp(agl / 90.0, 0, 1.4));
+  const gust = 0.78 + 0.22 * Math.sin(windGustPhase) + 0.14 * Math.sin(windGustPhase * 2.37 + 1.1);
+  const altNorm = clamp(agl / 110.0, 0, 1);      // 0 at ground -> 1 at 110m+
+  const spdNorm = clamp(airSpd / 40.0, 0, 1);
+
+  // Proximity to the dynamically MOVING storm front (any cardinal or diagonal direction!)
+  let stormProx = 0.0;
+  if (typeof stormState !== 'undefined' && stormState.fade > 0.01) {
+    const dxS = lx - stormState.centerX;
+    const dzS = lz - stormState.centerZ;
+    const cY = Math.cos(-stormState.moveYaw), sY = Math.sin(-stormState.moveYaw);
+    // Transform listener into storm-local coords (X = across front [-380..380], Z = depth of front)
+    const locX = dxS * cY + dzS * sY;
+    const locZ = -dxS * sY + dzS * cY;
+    const nearX = clamp(locX, -380, 380);
+    const stormDist = Math.hypot(locX - nearX, locZ);
+    stormProx = clamp(1.0 - stormDist / 300.0, 0, 1) * stormState.fade;
+  }
+  const stormGust = 0.72 + 0.28 * Math.sin(windGustPhase * 1.9 + 0.7) + 0.22 * Math.sin(windGustPhase * 3.8);
+
+  // Layer 1: Warm low-frequency outdoor breeze & heavy storm-front pressure buffeting
+  const lowVol = (0.014 + altNorm * 0.055 + spdNorm * 0.065 + stormProx * stormProx * 0.19 * stormGust) * gust * indoorAtt;
+  windLowGain.gain.setTargetAtTime(lowVol, t, 0.12);
+  windLowFlt.frequency.setTargetAtTime(160 + altNorm * 240 + spdNorm * 280 + stormProx * 190, t, 0.12);
+
+  // Layer 2: Mid/High rushing airstream that rises in pitch & roars loudly near the storm front
+  const highVol = (0.004 + Math.pow(altNorm, 1.25) * 0.068 + Math.pow(spdNorm, 1.3) * 0.085 + stormProx * 0.145 * stormGust) * gust * indoorAtt;
+  windHighGain.gain.setTargetAtTime(highVol, t, 0.10);
+  windHighFlt.frequency.setTargetAtTime(380 + altNorm * 1150 + spdNorm * 950 + stormProx * 620, t, 0.10);
+
+  // Layer 3: High-altitude whistling jetstream + howling gale close to storm clouds
+  const highAltFactor = clamp((agl - 18.0) / 85.0, 0, 1);
+  const whistleVol = (highAltFactor * 0.032 + Math.max(0, spdNorm - 0.45) * 0.038 + stormProx * stormProx * 0.072 * stormGust) * gust * indoorAtt;
+  windWhistleGain.gain.setTargetAtTime(whistleVol, t, 0.14);
+  windWhistleFlt.frequency.setTargetAtTime(920 + altNorm * 1250 + Math.sin(windGustPhase * 1.4) * 210 + spdNorm * 520 + stormProx * 480, t, 0.14);
+
+  // Car tire/road rolling noise
+  if (evTireGain && evTireFilter) {
+    if (mode === 'drive' && Math.abs(car.speed) > 0.6) {
+      const sp = Math.abs(car.speed);
+      evTireGain.gain.setTargetAtTime(clamp(sp / 48.0, 0, 0.065), t, 0.08);
+      evTireFilter.frequency.setTargetAtTime(240 + sp * 22.0, t, 0.08);
+    } else {
+      evTireGain.gain.setTargetAtTime(0, t, 0.08);
+    }
+  }
+
+  // Continuous Dragon Fire Breath Roar + Blistering Hiss + Organic Crackle (for ALL dragons!)
+  let maxFireInt = 0.0;
+  for (let i = 0; i < dragons.length; i++) {
+    const dr = dragons[i];
+    const breathing = (dr.fireTimer > 0) || (dr.idleAction === 'fire' && (dr.fireGlow || 0) > 0.35);
+    if (!breathing) continue;
+    const d = Math.hypot(dr.x - lx, dr.y - ly, dr.z - lz);
+    const att = clamp(1.0 - d / 160.0, 0, 1);
+    const intensity = att * att * clamp((dr.fireGlow || 0.8), 0.35, 1.0);
+    if (intensity > maxFireInt) maxFireInt = intensity;
+  }
+
+  if (maxFireInt > 0.01) {
+    const flicker = 0.86 + Math.random() * 0.28;
+    fireRoarGain.gain.setTargetAtTime(maxFireInt * 0.28 * flicker, t, 0.04);
+    fireRoarFlt.frequency.setTargetAtTime(240 + maxFireInt * 260 + Math.random() * 75, t, 0.04);
+    fireHissGain.gain.setTargetAtTime(maxFireInt * 0.11 * flicker, t, 0.04);
+    fireHissFlt.frequency.setTargetAtTime(1750 + Math.random() * 750, t, 0.04);
+    // Crisp high-heat flame crackles & pops
+    fireCrackleAccum += dt * (18 + maxFireInt * 26);
+    while (fireCrackleAccum >= 1.0) {
+      fireCrackleAccum -= 1.0;
+      if (Math.random() < 0.62) {
+        playNoiseBurst(noiseWhiteBuf, 0.022 + Math.random() * 0.028, maxFireInt * (0.045 + Math.random() * 0.05), 'bandpass', 2600 + Math.random() * 3400, 1400, 3.2, 0.002);
+      }
+    }
+  } else {
+    fireRoarGain.gain.setTargetAtTime(0, t, 0.07);
+    fireHissGain.gain.setTargetAtTime(0, t, 0.07);
+  }
 }
 
+// 1. Realistic Surface-Aware Footsteps (Snow Crunch, Wood Floor, Gravel/Stone, Grass/Meadow)
+function playStepSound(surf) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const pitchVar = 0.90 + Math.random() * 0.22;
+  if (surf !== 4 && getActiveSnowMm() >= 15) {
+    // Multi-grain crisp winter snow crunch (two micro-crunches + soft muffled sole compression)
+    playNoiseBurst(noisePinkBuf, 0.055, 0.062, 'bandpass', 1900 * pitchVar, 950 * pitchVar, 1.4, 0.005);
+    playNoiseBurst(noiseWhiteBuf, 0.045, 0.036, 'bandpass', 3200 * pitchVar, 1700 * pitchVar, 2.0, 0.004, 0.018);
+    playTone(95 * pitchVar, 44, 0.065, 0.026, 'sine');
+    return;
+  }
+  if (surf === 4) {
+    // Indoor hardwood / tile heel-toe tap with subtle room wood cavity resonance
+    playNoiseBurst(noisePinkBuf, 0.032, 0.042, 'bandpass', 920 * pitchVar, 460 * pitchVar, 2.8, 0.002);
+    playTone(175 * pitchVar, 68, 0.048, 0.034, 'triangle');
+    playTone(430 * pitchVar, 260, 0.028, 0.016, 'sine');
+  } else if (surf === 2) {
+    // Gravel / paved driveway / stone terrace scuff + solid sole impact
+    playNoiseBurst(noiseWhiteBuf, 0.058, 0.048, 'bandpass', 2800 * pitchVar, 1250 * pitchVar, 1.3, 0.004);
+    playTone(145 * pitchVar, 54, 0.055, 0.032, 'triangle');
+  } else {
+    // Meadow grass / soil: soft earthy thump + leafy rustle
+    playNoiseBurst(noisePinkBuf, 0.075, 0.042, 'bandpass', 1250 * pitchVar, 580 * pitchVar, 1.1, 0.008);
+    playTone(92 * pitchVar, 38, 0.070, 0.036, 'sine');
+  }
+}
+
+// 2. Heavy Dragon Footstep (seismic thump + claw crunch when walking on ground)
+function playDragonFootstep(dist = 5) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const att = clamp(1.0 - dist / 65.0, 0, 1);
+  if (att < 0.05) return;
+  const p = 0.88 + Math.random() * 0.24;
+  playTone(62 * p, 24, 0.19, 0.11 * att, 'sine');
+  playNoiseBurst(noiseBrownBuf, 0.16, 0.085 * att, 'lowpass', 320 * p, 95, 1.0, 0.01);
+  playNoiseBurst(noisePinkBuf, 0.09, 0.045 * att, 'bandpass', 1400 * p, 620, 1.6, 0.006, 0.015);
+}
+
+// 3. Realistic Motorized Garage Door & Wooden House Door
+function playDoorSound(isGarage, opening) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  if (isGarage) {
+    // Chain-drive electric motor hum + metallic track rumble + end-stop thud
+    playTone(opening ? 82 : 112, opening ? 118 : 74, 0.62, 0.048, 'sawtooth');
+    playTone(opening ? 164 : 224, opening ? 236 : 148, 0.58, 0.022, 'triangle');
+    playNoiseBurst(noisePinkBuf, 0.62, 0.055, 'bandpass', opening ? 420 : 540, opening ? 620 : 320, 1.8, 0.04);
+    playTone(95, 36, 0.12, 0.065, 'sine', 0.56);
+  } else {
+    // Crisp metallic latch click + subtle wooden creak + soft frame thump
+    playNoiseBurst(noiseWhiteBuf, 0.025, 0.055, 'bandpass', 2400, 1100, 3.0, 0.002);
+    playTone(opening ? 240 : 310, opening ? 340 : 185, 0.15, 0.028, 'triangle', 0.02);
+    playTone(105, 45, 0.09, 0.048, 'sine', opening ? 0.03 : 0.13);
+  }
+}
+
+// 4. Tesla Falcon-Wing Electric Chime + Hydraulic Servo
+function playFalconChime(opening) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  playTone(opening ? 587 : 784, opening ? 587 : 784, 0.11, 0.045, 'sine');
+  playTone(opening ? 880 : 523, opening ? 880 : 523, 0.18, 0.045, 'sine', 0.11);
+  playNoiseBurst(noisePinkBuf, 0.35, 0.028, 'bandpass', opening ? 520 : 680, opening ? 760 : 420, 3.5, 0.05, 0.06);
+}
+
+// 5. Realistic Vehicle / Chassis Impact Bump
+function playBumpSound(intensity) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const vol = Math.min(0.18, 0.05 + intensity * 0.022);
+  playTone(95, 28, 0.18, vol, 'sine');
+  playNoiseBurst(noiseBrownBuf, 0.16, vol * 0.9, 'lowpass', 480, 110, 1.2, 0.004);
+  playNoiseBurst(noiseWhiteBuf, 0.08, vol * 0.45, 'bandpass', 1650, 620, 2.2, 0.002);
+}
+
+// 6. Dragon Fire Ignition WHOOSH-BOOM
+function playFireIgnitionSound(dist = 10) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const att = clamp(1.0 - dist / 180.0, 0, 1);
+  if (att < 0.04) return;
+  const v = att * att;
+  playTone(115, 34, 0.28, 0.16 * v, 'sine');
+  playNoiseBurst(noiseBrownBuf, 0.42, 0.22 * v, 'bandpass', 580, 160, 1.2, 0.015);
+  playNoiseBurst(noiseWhiteBuf, 0.26, 0.10 * v, 'highpass', 1800, 950, 0.9, 0.01);
+}
+
+// 7. Cinematic Multi-Layered Dragon Roar (Sub-Bass + Waveshaped Vocal Growl + Formant Snarl)
 function playDragonRoar(dist) {
   if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
   const att = clamp(1.0 - dist / 280.0, 0, 1);
   if (att < 0.04) return;
   const t = audioCtx.currentTime;
-  const vol = 0.095 * att * att;
-  // Deep resonant guttural dragon roar (two detuned low saw/triangle oscillators through resonant lowpass)
+  const vol = 0.14 * att * att;
+
+  // Throat + mouth dual formant filter chain with waveshaper grit
+  const shaper = audioCtx.createWaveShaper();
+  shaper.curve = distortCurve;
+
   const flt = audioCtx.createBiquadFilter();
   flt.type = 'lowpass';
-  flt.Q.value = 3.8;
-  flt.frequency.setValueAtTime(340, t);
-  flt.frequency.exponentialRampToValueAtTime(110, t + 1.35);
+  flt.Q.value = 4.2;
+  flt.frequency.setValueAtTime(520, t);
+  flt.frequency.exponentialRampToValueAtTime(145, t + 1.55);
 
   const g = audioCtx.createGain();
   g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.18);
-  g.gain.exponentialRampToValueAtTime(0.0005, t + 1.45);
-  flt.connect(g); g.connect(audioCtx.destination);
+  g.gain.linearRampToValueAtTime(vol, t + 0.14);
+  g.gain.setValueAtTime(vol * 0.92, t + 0.65);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + 1.65);
+
+  shaper.connect(flt); flt.connect(g); g.connect(masterComp || audioCtx.destination);
+
+  // Guttural vocal-cord flutter LFO (~26 Hz)
+  const lfo = audioCtx.createOscillator();
+  const lfoG = audioCtx.createGain();
+  lfo.frequency.value = 24 + Math.random() * 8;
+  lfoG.gain.value = 14;
+  lfo.connect(lfoG); lfo.start(t); lfo.stop(t + 1.7);
 
   const o1 = audioCtx.createOscillator();
   o1.type = 'sawtooth';
-  o1.frequency.setValueAtTime(108 + Math.random() * 18, t);
-  o1.frequency.exponentialRampToValueAtTime(48, t + 1.40);
-  o1.connect(flt); o1.start(t); o1.stop(t + 1.48);
+  o1.frequency.setValueAtTime(118 + Math.random() * 18, t);
+  o1.frequency.exponentialRampToValueAtTime(46, t + 1.55);
+  lfoG.connect(o1.frequency);
+  o1.connect(shaper); o1.start(t); o1.stop(t + 1.68);
 
   const o2 = audioCtx.createOscillator();
   o2.type = 'triangle';
-  o2.frequency.setValueAtTime(74 + Math.random() * 10, t);
-  o2.frequency.exponentialRampToValueAtTime(34, t + 1.40);
-  o2.connect(flt); o2.start(t); o2.stop(t + 1.48);
+  o2.frequency.setValueAtTime(64 + Math.random() * 8, t);
+  o2.frequency.exponentialRampToValueAtTime(28, t + 1.55);
+  o2.connect(shaper); o2.start(t); o2.stop(t + 1.68);
+
+  // Raw breathy snarl noise layer
+  playNoiseBurst(noisePinkBuf, 1.35, vol * 0.72, 'bandpass', 760, 260, 2.1, 0.12);
 }
 
+// 8. Dragon Yawn (deep breathy inhale & warm descending exhale sigh)
+function playDragonYawnSound(dist = 10) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const att = clamp(1.0 - dist / 65.0, 0, 1);
+  if (att < 0.05) return;
+  playNoiseBurst(noisePinkBuf, 1.1, 0.045 * att, 'bandpass', 320, 620, 2.4, 0.35);
+  playNoiseBurst(noiseBrownBuf, 1.4, 0.065 * att, 'bandpass', 480, 175, 1.8, 0.25, 0.95);
+  playTone(92, 48, 1.25, 0.032 * att, 'triangle', 1.0);
+}
+
+// 9. Multi-Stage Leathery Wingbeat (air-displacement whoosh + sub-bass compression + leather snap)
 function playWingFlapSound(power = 1.0) {
   if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
   const t = audioCtx.currentTime;
-  const vol = clamp(0.055 * power, 0.015, 0.12);
-  // Deep leathery wing whoosh (filtered noise sweep)
-  const bufLen = Math.floor(audioCtx.sampleRate * 0.34);
-  const buf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
-  const data = buf.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < bufLen; i++) {
-    const white = Math.random() * 2 - 1;
-    last = (last + 0.08 * white) / 1.08; // brown/pinkish noise
-    data[i] = last * 3.2;
+  const vol = clamp(0.085 * power, 0.02, 0.17);
+  // Deep leathery downstroke whoosh
+  playNoiseBurst(noiseBrownBuf, 0.36, vol * 1.15, 'lowpass', 340 + power * 130, 72, 1.5, 0.055);
+  // Crisp membrane rustle / air-slice
+  playNoiseBurst(noisePinkBuf, 0.24, vol * 0.45, 'bandpass', 620 + power * 240, 210, 1.4, 0.04, 0.02);
+  // Wingtip leather snap on powerful strokes
+  if (power > 1.05) {
+    playNoiseBurst(noiseWhiteBuf, 0.055, vol * 0.35, 'bandpass', 1800, 750, 2.2, 0.005, 0.055);
   }
-  const ns = audioCtx.createBufferSource();
-  ns.buffer = buf;
-  const flt = audioCtx.createBiquadFilter();
-  flt.type = 'lowpass';
-  flt.Q.value = 1.6;
-  flt.frequency.setValueAtTime(260 + power * 90, t);
-  flt.frequency.exponentialRampToValueAtTime(75, t + 0.30);
-  const g = audioCtx.createGain();
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.07);
-  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.33);
-  ns.connect(flt); flt.connect(g); g.connect(audioCtx.destination);
-  ns.start(t); ns.stop(t + 0.34);
-
-  // Subtle low-frequency air-compression thump
+  // Chest-thumping sub-air compression wave
   const o = audioCtx.createOscillator();
   o.type = 'sine';
-  o.frequency.setValueAtTime(68 + power * 12, t);
-  o.frequency.exponentialRampToValueAtTime(30, t + 0.22);
+  o.frequency.setValueAtTime(66 + power * 14, t);
+  o.frequency.exponentialRampToValueAtTime(25, t + 0.24);
   const og = audioCtx.createGain();
   og.gain.setValueAtTime(0.001, t);
-  og.gain.linearRampToValueAtTime(vol * 0.72, t + 0.04);
-  og.gain.exponentialRampToValueAtTime(0.0005, t + 0.24);
-  o.connect(og); og.connect(audioCtx.destination);
-  o.start(t); o.stop(t + 0.25);
+  og.gain.linearRampToValueAtTime(vol * 0.78, t + 0.035);
+  og.gain.exponentialRampToValueAtTime(0.0005, t + 0.26);
+  o.connect(og); og.connect(masterComp || audioCtx.destination);
+  o.start(t); o.stop(t + 0.27);
 }
 
+// 10. Heavy Dragon Touchdown Landing (twin seismic impact + dirt/snow scatter + settling wing fold)
 function playDragonLandSound() {
   if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
-  playTone(72, 28, 0.26, 0.10, 'triangle');
-  playWingFlapSound(0.75);
+  playTone(72, 22, 0.34, 0.16, 'sine');
+  playTone(54, 20, 0.28, 0.11, 'triangle', 0.09);
+  playNoiseBurst(noiseBrownBuf, 0.32, 0.14, 'lowpass', 420, 85, 1.1, 0.01);
+  playNoiseBurst(noisePinkBuf, 0.22, 0.075, 'bandpass', 1450, 520, 1.2, 0.015, 0.03);
+  playWingFlapSound(0.72);
 }
 
+// 11. Sharp Dragon Jaw Snap (bony tooth clack + air chop)
 function playDragonSnapSound(dist = 10) {
   if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
   const att = clamp(1.0 - dist / 65.0, 0, 1);
   if (att < 0.05) return;
-  playTone(320, 85, 0.075, 0.09 * att, 'sawtooth');
-  setTimeout(() => playTone(180, 52, 0.06, 0.065 * att, 'triangle'), 45);
+  playNoiseBurst(noiseWhiteBuf, 0.038, 0.13 * att, 'bandpass', 1950, 620, 3.4, 0.002);
+  playNoiseBurst(noisePinkBuf, 0.065, 0.09 * att, 'bandpass', 720, 260, 2.2, 0.003);
+  playTone(210, 58, 0.07, 0.09 * att, 'triangle');
 }
 
+// 12. Realistic Escaping Roe-Deer: Guttural Nasal Alarm Bark + Snort + Receding Galloping Hooves & Brush Rustle
 function playDeerStartle(dist) {
   if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
-  const att = clamp(1.0 - dist / 45.0, 0, 1);
-  if (att < 0.06) return;
-  // Crisp natural roe-deer alarm bark/snort + quick bounding hooves
-  const vol = 0.055 * att;
-  playTone(540 + Math.random() * 80, 240, 0.11, vol, 'triangle');
-  setTimeout(() => playTone(140, 55, 0.07, vol * 0.6, 'triangle'), 120);
-  setTimeout(() => playTone(125, 50, 0.07, vol * 0.45, 'triangle'), 240);
-}
+  const att = clamp(1.0 - dist / 65.0, 0, 1);
+  if (att < 0.04) return;
+  const t = audioCtx.currentTime;
+  const vol = 0.095 * att;
 
-function playDogBark(excited = false) {
-  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
-  const f0 = excited ? 390 : 320;
-  playTone(f0 + Math.random()*35, 195, 0.11, 0.065, 'sawtooth');
-  if (excited) {
-    setTimeout(() => playTone(430 + Math.random()*30, 210, 0.10, 0.055, 'sawtooth'), 155);
+  // Authentic roe-deer hoarse alarm bark (waveshaped vocal formant + breathy nasal snort)
+  const shaper = audioCtx.createWaveShaper();
+  shaper.curve = distortCurve;
+  const flt = audioCtx.createBiquadFilter();
+  flt.type = 'bandpass'; flt.Q.value = 3.4;
+  flt.frequency.setValueAtTime(780 + Math.random() * 90, t);
+  flt.frequency.exponentialRampToValueAtTime(340, t + 0.16);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(vol * 0.75, t + 0.014);
+  g.gain.exponentialRampToValueAtTime(0.0004, t + 0.18);
+  const o = audioCtx.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(245 + Math.random() * 25, t);
+  o.frequency.exponentialRampToValueAtTime(145, t + 0.16);
+  o.connect(shaper); shaper.connect(flt); flt.connect(g); g.connect(masterComp || audioCtx.destination);
+  o.start(t); o.stop(t + 0.19);
+  // Sharp nasal snort burst
+  playNoiseBurst(noisePinkBuf, 0.14, vol * 0.85, 'bandpass', 1450, 620, 2.2, 0.008);
+
+  // 7 receding bounding hoofbeats + undergrowth/snow brush rustle as deer flees!
+  const snowOn = getActiveSnowMm() >= 15;
+  for (let h = 0; h < 7; h++) {
+    const stride = (h % 2 === 0) ? 0.075 : 0.145;
+    const dly = 0.14 + Math.floor(h / 2) * 0.23 + (h % 2) * 0.072;
+    const fade = Math.pow(0.80, h);
+    const hv = vol * 0.72 * fade;
+    // Hollow turf/ground hoof thump
+    playTone(125 - h * 4 + Math.random() * 16, 42, 0.055, hv, 'sine', dly);
+    // Crisp snow crunch or dry brush/grass rustle
+    if (snowOn) {
+      playNoiseBurst(noiseWhiteBuf, 0.06, hv * 0.85, 'bandpass', 2600, 1150, 1.5, 0.004, dly);
+    } else {
+      playNoiseBurst(noisePinkBuf, 0.09, hv * 0.75, 'bandpass', 1550, 640, 1.2, 0.006, dly);
+    }
   }
 }
 
-function playCatMeow(purr = false) {
+// 15. Loud Rolling Thunder with Realistic Speed-of-Sound Delay, Close Whip-Crack & Multi-Swell Rumbling Echoes
+function playThunderSound(dist) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const delay = clamp(dist / 340.0, 0.06, 2.6);
+  const att = clamp(1.0 - dist / 980.0, 0.12, 1.0);
+  const vol = att * att * 0.42;
+
+  // Close-range supersonic lightning whip-crack / shockwave snap
+  if (dist < 380) {
+    const cVol = clamp(1.0 - dist / 380.0, 0, 1) * 0.34;
+    playNoiseBurst(noiseWhiteBuf, 0.11, cVol, 'bandpass', 2800, 420, 1.3, 0.002, delay);
+    playNoiseBurst(noisePinkBuf, 0.24, cVol * 1.1, 'lowpass', 1650, 180, 1.1, 0.003, delay + 0.01);
+  }
+  // Massive chest-shaking sub-bass thunder clap
+  playTone(72, 19, 0.85, vol * 0.88, 'sine', delay + 0.02);
+  playTone(52, 17, 1.25, vol * 0.65, 'triangle', delay + 0.08);
+  playNoiseBurst(noiseBrownBuf, 1.85, vol * 1.25, 'lowpass', 360 + att * 220, 52, 1.4, 0.025, delay);
+
+  // Long rolling echoing thunder swells rumbling across the terrain & lake (4.5 - 6.5 seconds)
+  const swells = [
+    { d: 0.55, dur: 2.1, f0: 240, f1: 58, v: 0.82 },
+    { d: 1.35, dur: 2.4, f0: 195, f1: 48, v: 0.68 },
+    { d: 2.30, dur: 2.6, f0: 165, f1: 42, v: 0.48 },
+    { d: 3.35, dur: 2.5, f0: 130, f1: 36, v: 0.30 },
+  ];
+  for (const sw of swells) {
+    const jitter = (Math.random() - 0.5) * 0.22;
+    playNoiseBurst(noiseBrownBuf, sw.dur, vol * sw.v, 'lowpass', sw.f0, sw.f1, 1.2, 0.28, delay + sw.d + jitter);
+    playNoiseBurst(noisePinkBuf, sw.dur * 0.75, vol * sw.v * 0.28, 'bandpass', sw.f0 * 1.6, sw.f1 * 1.4, 1.4, 0.30, delay + sw.d + jitter);
+  }
+}
+
+// 16. Crisp Mechanical Wall Light Switch Click
+function playSwitchClick(on = true) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  playNoiseBurst(noiseWhiteBuf, 0.016, 0.065, 'bandpass', on ? 3200 : 2400, 1200, 3.5, 0.001);
+  playTone(on ? 520 : 380, on ? 210 : 160, 0.022, 0.025, 'triangle');
+}
+
+// 17. Leather Saddle Mount / Dismount Foley
+function playLeatherMountSound(mounting = true) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  playNoiseBurst(noisePinkBuf, 0.16, 0.055, 'bandpass', mounting ? 620 : 480, mounting ? 340 : 280, 2.4, 0.02);
+  playTone(92, 40, 0.11, 0.055, 'sine', mounting ? 0.06 : 0.09);
+}
+
+// 18. Organic Breathy Dragon Summon Whistle
+function playDragonWhistle() {
   if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
   const t = audioCtx.currentTime;
   const o = audioCtx.createOscillator();
   const g = audioCtx.createGain();
-  o.type = purr ? 'triangle' : 'sine';
-  const base = purr ? 540 : 660;
-  o.frequency.setValueAtTime(base, t);
-  o.frequency.linearRampToValueAtTime(base * 1.28, t + 0.10);
-  o.frequency.exponentialRampToValueAtTime(base * 0.78, t + 0.30);
+  o.type = 'sine';
+  o.frequency.setValueAtTime(1180, t);
+  o.frequency.exponentialRampToValueAtTime(1680, t + 0.18);
+  o.frequency.exponentialRampToValueAtTime(1420, t + 0.34);
   g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(0.048, t + 0.05);
-  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.32);
-  o.connect(g); g.connect(audioCtx.destination);
-  o.start(t); o.stop(t + 0.34);
+  g.gain.linearRampToValueAtTime(0.045, t + 0.04);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.36);
+  o.connect(g); g.connect(masterComp || audioCtx.destination);
+  o.start(t); o.stop(t + 0.38);
+  playNoiseBurst(noisePinkBuf, 0.34, 0.038, 'bandpass', 1650, 2100, 5.5, 0.04);
+}
+
+// 19. Realistic Car Ignition (Audi 2.0 TDI Starter Crank vs Tesla Power-On Chime) & Heavy Door Slam
+function playCarStartSound(isAudi = false) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  if (isAudi) {
+    // 3 rhythmic starter motor cranks + diesel ignition catch rumble
+    for (let k = 0; k < 3; k++) {
+      playTone(105, 138, 0.08, 0.055, 'sawtooth', k * 0.11);
+      playNoiseBurst(noisePinkBuf, 0.08, 0.045, 'bandpass', 480, 320, 2.0, 0.01, k * 0.11);
+    }
+    playTone(135, 62, 0.38, 0.085, 'sawtooth', 0.34);
+    playNoiseBurst(noiseBrownBuf, 0.36, 0.08, 'lowpass', 280, 95, 1.3, 0.02, 0.34);
+  } else {
+    // Crisp EV contactor relay click + soft dual-note Tesla startup chime
+    playNoiseBurst(noiseWhiteBuf, 0.02, 0.045, 'bandpass', 2200, 900, 3.0, 0.002);
+    playTone(523.25, 523.25, 0.12, 0.038, 'sine', 0.04);
+    playTone(783.99, 783.99, 0.22, 0.042, 'sine', 0.14);
+  }
+}
+
+function playCarDoorSlam() {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  playTone(88, 28, 0.14, 0.11, 'sine');
+  playNoiseBurst(noiseBrownBuf, 0.13, 0.10, 'lowpass', 380, 90, 1.1, 0.003);
+  playNoiseBurst(noiseWhiteBuf, 0.03, 0.055, 'bandpass', 2100, 850, 2.8, 0.002, 0.01);
+}
+
+// 13. Realistic Canine Bark (formant chest-to-throat burst)
+function playDogBark(excited = false) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const barkOnce = (dly, pitchScale) => {
+    const f0 = (excited ? 380 : 310) * pitchScale;
+    playTone(f0, f0 * 0.52, 0.11, 0.055, 'sawtooth', dly);
+    playTone(f0 * 0.5, f0 * 0.28, 0.10, 0.048, 'triangle', dly);
+    playNoiseBurst(noisePinkBuf, 0.12, 0.075, 'bandpass', f0 * 2.1, f0 * 0.95, 2.8, 0.008, dly);
+  };
+  barkOnce(0, 0.95 + Math.random() * 0.12);
+  if (excited) barkOnce(0.17, 1.05 + Math.random() * 0.12);
+}
+
+// 14. Realistic Cat Meow & Purr (vocal-tract formant contour + 25 Hz rumble purr)
+function playCatMeow(purr = false) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const t = audioCtx.currentTime;
+  const o = audioCtx.createOscillator();
+  const flt = audioCtx.createBiquadFilter();
+  const g = audioCtx.createGain();
+  o.type = 'sawtooth';
+  const base = purr ? 520 : 650;
+  o.frequency.setValueAtTime(base, t);
+  o.frequency.linearRampToValueAtTime(base * 1.26, t + 0.11);
+  o.frequency.exponentialRampToValueAtTime(base * 0.76, t + 0.34);
+  flt.type = 'bandpass';
+  flt.Q.value = 3.2;
+  flt.frequency.setValueAtTime(1100, t);
+  flt.frequency.linearRampToValueAtTime(1650, t + 0.12);
+  flt.frequency.exponentialRampToValueAtTime(850, t + 0.34);
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(0.055, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.36);
+  o.connect(flt); flt.connect(g); g.connect(masterComp || audioCtx.destination);
+  o.start(t); o.stop(t + 0.38);
+  if (purr) {
+    // Warm 26 Hz purring rumble
+    const po = audioCtx.createOscillator();
+    const pg = audioCtx.createGain();
+    po.type = 'triangle'; po.frequency.value = 26;
+    pg.gain.setValueAtTime(0.001, t + 0.18);
+    pg.gain.linearRampToValueAtTime(0.045, t + 0.35);
+    pg.gain.exponentialRampToValueAtTime(0.0005, t + 0.95);
+    po.connect(pg); pg.connect(masterComp || audioCtx.destination);
+    po.start(t + 0.18); po.stop(t + 0.98);
+  }
 }
 
 // ===================== TIME OF DAY PRESETS =====================
@@ -5826,7 +6374,7 @@ function dismountDragon() {
   if (document.pointerLockElement === canvas) {
     try { document.exitPointerLock(); } catch (_) {}
   }
-  playTone(380, 220, 0.18, 0.06, 'sine');
+  playLeatherMountSound(false);
   syncModeUI();
   showToast(`🚶 Zszedłeś ze smoka (${dr.name} czeka na ziemi)`);
 }
@@ -5882,7 +6430,7 @@ function toggleOrSummonDragon() {
   dr.summonZ = lz;
   dr.summonY = Math.max(lg.y, WATER_Y + 0.4) + DRAGON_GROUND_H * dr.scale;
   dr.foldMix = 0.0;
-  playTone(680, 980, 0.22, 0.06, 'sine');
+  playDragonWhistle();
   setTimeout(() => playDragonRoar(35), 220);
   showToast(`🐉 Przywołano smoka (${dr.name}) — nadlatuje do lądowania!`);
 }
@@ -5902,6 +6450,7 @@ function cycleDragonCam() {
 function triggerDragonFire() {
   if (!mountedDragon) return;
   mountedDragon.fireTimer = 1.65;
+  playFireIgnitionSound(5);
   playDragonRoar(10);
   showToast('🔥 Zionięcie ogniem!');
 }
@@ -5926,13 +6475,16 @@ function startFirstTakeoffShowcase(dr) {
   dr.takeoffGrace = 0.65;
   dr.flapPhase = 1.65;
   dr.lastFlapCos = 0.1;
-  dr.camMode = 2; // Cinematic orbit camera around dragon
-  dr.lookYaw = 0.55;
-  dr.lookPitch = 0.18;
-  dr.orbitDist = 17.5;
-  playDragonRoar(12);
-  playWingFlapSound(1.42);
-  showToast('🎬 Pierwszy start! Pokazowy przelot nad domem z kamerą orbitalną ([ESC] aby przejąć sterowanie)');
+  dr.camMode = 2; // Cinematic multi-angle dynamic zoom camera
+  dr.lookYaw = 0.65;
+  dr.lookPitch = -0.22; // dramatic low hero angle looking up at the dragon & fire column!
+  dr.orbitDist = 11.8;
+  dr.introShot = 0;
+  dr.fireTimer = 2.15;
+  playFireIgnitionSound(4);
+  playDragonRoar(10);
+  playWingFlapSound(1.45);
+  showToast('🎬 Kinowy start! Słup ognia + beczka 360° ([ESC] aby przejąć sterowanie)');
 }
 
 function startVerticalHoverTakeoff(dr) {
@@ -6048,10 +6600,10 @@ function toggleDriveMode() {
     mode = 'drive';
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     if (car.id === 'audi') {
-      playTone(95, 165, 0.24, 0.08, 'sawtooth');
+      playCarStartSound(true);
       showToast('🖤 Audi A4 Avant B8 (Quattro) — silnik uruchomiony! [G] otwiera bramę garażu');
     } else {
-      playTone(300, 620, 0.2, 0.06, 'sine');
+      playCarStartSound(false);
       showToast('⚡ Tesla Model X Plaid gotowa do jazdy!');
     }
   } else {
@@ -6075,7 +6627,7 @@ function toggleDriveMode() {
     player.floor = 0;
     player.yaw = car.yaw;
     player.pitch = -0.05;
-    playTone(440, 260, 0.16, 0.05, 'sine');
+    playCarDoorSlam();
   }
   syncModeUI();
 }
@@ -6291,6 +6843,7 @@ function toggleAudio() {
   const b = document.getElementById('btnAudio');
   b.textContent = audioEnabled ? '🔊 Dźwięk' : '🔇 Cisza';
   b.classList.toggle('on', audioEnabled);
+  if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(audioEnabled ? 0.92 : 0.0, audioCtx.currentTime, 0.04);
   if (!audioEnabled && evGain) evGain.gain.value = 0;
 }
 
@@ -7580,6 +8133,32 @@ function spawnDragonFire(dr, curSpd, dt) {
   }
 }
 
+// Massive towering vertical column of fire breath during the dramatic initial takeoff!
+function spawnVerticalFireColumn(dr, dt) {
+  const mp = dr.mouthWorldPos;
+  const hasMp = mp && (mp[0] !== 0 || mp[1] !== 0 || mp[2] !== 0);
+  const mx = hasMp ? mp[0] : (dr.x + Math.sin(dr.yaw) * 3.8 * dr.scale);
+  const my = hasMp ? mp[1] : (dr.y + dr.heaveY + 1.8 * dr.scale);
+  const mz = hasMp ? mp[2] : (dr.z + Math.cos(dr.yaw) * 3.8 * dr.scale);
+  const count = Math.max(1, Math.min(4, Math.round(dt * 115.0)));
+  for (let k = 0; k < count; k++) {
+    if (fireParticles.length >= 130) break;
+    const ang = Math.random() * Math.PI * 2;
+    const spread = Math.random() * 1.9;
+    fireParticles.push({
+      x: mx + Math.cos(ang) * spread * 0.45,
+      y: my + Math.random() * 0.6,
+      z: mz + Math.sin(ang) * spread * 0.45,
+      vx: Math.cos(ang) * spread * 1.4,
+      vy: 26.0 + Math.random() * 15.0, // shoots straight up into a towering 35-45m pillar of flame!
+      vz: Math.sin(ang) * spread * 1.4,
+      life: 0.0,
+      maxLife: 0.95 + Math.random() * 0.55,
+      sc: (0.88 + Math.random() * 0.72) * dr.scale,
+    });
+  }
+}
+
 function updateMountedDragon(dr, dt, nowSec) {
   // Poll optional physical dual-stick Gamepad (Left Stick = Roll/Throttle, Right Stick = Head Yaw/Pitch)
   let gpLX = 0, gpLY = 0, gpRX = 0, gpRY = 0;
@@ -7649,108 +8228,138 @@ function updateMountedDragon(dr, dt, nowSec) {
   dr.idleEyeDim = lerp(dr.idleEyeDim, 0.0, 1.0 - Math.exp(-dt * 6.0));
   dr.crouchAmt = lerp(dr.crouchAmt, 0.0, 1.0 - Math.exp(-dt * 6.0));
 
-  // ---- STATE 0: CHOREOGRAPHED FIRST-TAKEOFF CINEMATIC SHOWCASE ----
+  // ---- STATE 0: DRAMATIC MULTI-ANGLE FIRST-TAKEOFF CINEMATIC (~8.6s: Vertical Fire Column + Full 360° Roll!) ----
   if (dr.introFlight) {
     dr.introTimer += dt;
     const t = dr.introTimer;
-    dr.foldMix = lerp(dr.foldMix, 0.0, 1.0 - Math.exp(-dt * 5.5));
-    dr.glideMix = lerp(dr.glideMix, 0.0, 1.0 - Math.exp(-dt * 4.0));
-
-    // Orbit camera smoothly around the dragon throughout the showcase
+    dr.foldMix = lerp(dr.foldMix, 0.0, 1.0 - Math.exp(-dt * 6.5));
+    dr.glideMix = lerp(dr.glideMix, 0.0, 1.0 - Math.exp(-dt * 5.0));
     dr.camMode = 2;
-    dr.lookYaw = wrapAngle(dr.lookYaw + 0.54 * dt);
-    dr.lookPitch = lerp(dr.lookPitch, 0.22 + Math.sin(t * 0.72) * 0.14, 1.0 - Math.exp(-dt * 2.4));
-    dr.orbitDist = lerp(dr.orbitDist, 18.5 + Math.sin(t * 0.55) * 3.0, 1.0 - Math.exp(-dt * 2.0));
 
     let desiredYaw = dr.yaw;
     let desiredSpd = 0.0;
     let desiredVy = 0.0;
     let desiredRoll = 0.0;
     let desiredHover = 0.0;
-    let desiredAmp = 1.25;
-
+    let desiredAmp = 1.32;
+    let directRoll = false;
     const houseX = 7.5, houseZ = -10.5;
-    if (t < 2.6) {
-      // Phase 1: Powerful vertical liftoff straight up
+
+    if (t < 2.2) {
+      // SHOT 1 (0.0 - 2.2s): Low Hero Close-Up -> Fast Pull-Back Orbit + MASSIVE VERTICAL FIRE COLUMN!
+      const u = t / 2.2;
       desiredHover = 1.0;
-      desiredSpd = lerp(0.0, 2.5, clamp((t - 1.2) / 1.4, 0, 1));
-      desiredVy = 6.2;
-      desiredRoll = Math.sin(t * 1.4) * 0.06;
-      desiredAmp = 1.36;
+      desiredSpd = lerp(0.0, 4.0, clamp((u - 0.6) / 0.4, 0, 1));
+      desiredVy = lerp(8.2, 5.5, u);
+      desiredAmp = 1.44;
       desiredYaw = Math.atan2(houseX - dr.x, houseZ - dr.z);
-    } else if (t < 6.0) {
-      // Phase 2: Accelerating forward climb up and toward the house
-      const u = clamp((t - 2.6) / 3.4, 0, 1);
-      desiredHover = lerp(0.8, 0.0, clamp(u * 1.6, 0, 1));
-      desiredSpd = lerp(4.0, 27.0, u);
-      const tgtAlt = 33.0;
-      desiredVy = clamp((tgtAlt - dr.y) * 0.85, 2.2, 8.0);
-      desiredYaw = Math.atan2(houseX - dr.x, houseZ - dr.z);
-      const yawErr = wrapAngle(desiredYaw - dr.yaw);
-      desiredRoll = clamp(-yawErr * 0.85 - Math.sin(u * Math.PI) * 0.28, -0.58, 0.58);
-      desiredAmp = lerp(1.05, 1.42, u);
-    } else if (t < 13.0) {
-      // Phase 3: Sweeping banked turns above & around the house with expressive roll flourishes
-      const u = (t - 6.0) / 7.0;
-      const orbitAng = u * Math.PI * 1.95 - 0.6;
-      const rad = 34.0 + Math.sin(u * Math.PI * 2.0) * 6.0;
-      const wpX = houseX + Math.sin(orbitAng) * rad;
-      const wpZ = houseZ + Math.cos(orbitAng) * rad;
-      desiredYaw = Math.atan2(wpX - dr.x, wpZ - dr.z);
-      desiredSpd = 24.5 + Math.sin(u * Math.PI * 2.0) * 4.5;
-      const tgtAlt = 31.0 + Math.sin(u * Math.PI * 2.0) * 5.0;
-      desiredVy = clamp((tgtAlt - dr.y) * 0.9, -4.5, 4.5);
-      const yawErr = wrapAngle(desiredYaw - dr.yaw);
-      // Expressive left/right banking roll flourish while turning around the house
-      const rollFlourish = Math.sin(u * Math.PI * 3.0) * 0.34;
-      desiredRoll = clamp(-yawErr * 0.95 + rollFlourish, -0.78, 0.78);
-      desiredAmp = 1.05 + clamp((desiredSpd - 16.0) / 28.0, 0, 0.38);
-      if (!dr.introFireDone && t > 8.6) {
-        dr.introFireDone = true;
-        dr.fireTimer = 1.45;
-        playDragonRoar(10);
+      // Tilt head straight skyward to blast a huge vertical column of fire!
+      dr.headSteerPitch = lerp(dr.headSteerPitch || 0, -0.82, 1.0 - Math.exp(-dt * 9.0));
+      dr.headSteerYaw = lerp(dr.headSteerYaw || 0, 0.0, 1.0 - Math.exp(-dt * 8.0));
+      dr.fireTimer = Math.max(dr.fireTimer, 0.25);
+      dr.jawAmt = lerp(dr.jawAmt, 1.0, 1.0 - Math.exp(-dt * 12.0));
+      dr.fireGlow = lerp(dr.fireGlow, 1.0, 1.0 - Math.exp(-dt * 14.0));
+      spawnVerticalFireColumn(dr, dt);
+
+      // Dynamic low-angle close-up sweeping up & zooming out to frame the towering fire pillar!
+      dr.lookYaw = wrapAngle(dr.lookYaw + 1.15 * dt);
+      dr.lookPitch = lerp(dr.lookPitch, lerp(-0.24, 0.16, u), 1.0 - Math.exp(-dt * 4.5));
+      dr.orbitDist = lerp(dr.orbitDist, lerp(11.5, 25.5, u * u), 1.0 - Math.exp(-dt * 4.2));
+    } else if (t < 4.7) {
+      // SHOT 2 (2.2 - 4.7s): Dramatic Angle Cut to High Front-3/4 Zoom-In as Dragon Surges Over the House!
+      const u = (t - 2.2) / 2.5;
+      if (dr.introShot < 1) {
+        dr.introShot = 1;
+        dr.lookYaw = Math.PI * 0.72; // cut to dramatic front-quarter angle looking back at the dragon!
+        dr.lookPitch = 0.40;
+        dr.orbitDist = 27.0;
+        playWingFlapSound(1.42);
       }
-    } else if (t < 15.0) {
-      // Phase 4: Smooth level-out before handing flight controls to the player
-      const u = (t - 13.0) / 2.0;
-      desiredSpd = lerp(24.0, 18.0, u);
-      desiredVy = clamp((28.0 - dr.y) * 0.6, -2.5, 2.5);
+      desiredHover = lerp(0.8, 0.0, clamp(u * 2.2, 0, 1));
+      desiredSpd = lerp(8.0, 30.0, u);
+      desiredVy = clamp((36.0 - dr.y) * 0.95, 2.5, 9.5);
+      desiredYaw = Math.atan2(houseX - dr.x, houseZ - dr.z);
+      const yawErr = wrapAngle(desiredYaw - dr.yaw);
+      desiredRoll = clamp(-yawErr * 0.85, -0.55, 0.55);
+      desiredAmp = lerp(1.15, 1.46, u);
+      dr.headSteerPitch = lerp(dr.headSteerPitch || 0, 0.0, 1.0 - Math.exp(-dt * 7.0));
+
+      // Sweeping zoom-in while rotating from front-3/4 to dramatic side profile!
+      dr.lookYaw = wrapAngle(dr.lookYaw - 0.85 * dt);
+      dr.lookPitch = lerp(dr.lookPitch, lerp(0.40, 0.06, u), 1.0 - Math.exp(-dt * 3.5));
+      dr.orbitDist = lerp(dr.orbitDist, lerp(26.5, 13.8, u), 1.0 - Math.exp(-dt * 3.8));
+    } else if (t < 7.4) {
+      // SHOT 3 (4.7 - 7.4s): FULL 360° BARREL ROLL + Close-Up Side-to-Rear Tracking Orbit Over House & Lake!
+      const u = (t - 4.7) / 2.7;
+      if (dr.introShot < 2) {
+        dr.introShot = 2;
+        dr.lookYaw = -0.95; // crisp cut to tight side-rear hero tracking shot for the 360° roll!
+        dr.lookPitch = 0.10;
+        dr.orbitDist = 13.5;
+        playDragonRoar(12);
+      }
+      // Smooth S-curve full 360° roll (0 -> 2π radians!)
+      const rollEase = u * u * (3.0 - 2.0 * u);
+      desiredRoll = rollEase * Math.PI * 2.0;
+      directRoll = true;
+      desiredSpd = 28.0 - Math.sin(u * Math.PI) * 3.0;
+      desiredVy = Math.sin(u * Math.PI * 2.0) * 3.2;
+      desiredYaw = wrapAngle(dr.yaw + 0.58 * dt); // graceful sweeping arc over the house & lake
+      desiredAmp = 1.24;
+
+      // Dynamic camera sweeps around behind the dragon while pulsing zoom out!
+      dr.lookYaw = wrapAngle(dr.lookYaw + 0.62 * dt);
+      dr.lookPitch = lerp(dr.lookPitch, 0.24 - Math.sin(u * Math.PI) * 0.14, 1.0 - Math.exp(-dt * 3.5));
+      dr.orbitDist = lerp(dr.orbitDist, lerp(13.2, 20.5, u), 1.0 - Math.exp(-dt * 3.2));
+    } else if (t < 8.6) {
+      // SHOT 4 (7.4 - 8.6s): Smooth Level-Out & Glide Into Player Chase View
+      const u = (t - 7.4) / 1.2;
+      desiredSpd = lerp(26.0, 19.0, u);
+      desiredVy = clamp((30.0 - dr.y) * 0.7, -3.0, 3.0);
       desiredRoll = 0.0;
       desiredAmp = 1.0;
+      dr.lookYaw = lerp(wrapAngle(dr.lookYaw), 0.0, 1.0 - Math.exp(-dt * 5.0));
+      dr.lookPitch = lerp(dr.lookPitch, 0.22, 1.0 - Math.exp(-dt * 5.0));
+      dr.orbitDist = lerp(dr.orbitDist, 16.5, 1.0 - Math.exp(-dt * 4.5));
     } else {
       dr.introFlight = false;
       dr.camMode = 0;
       dr.lookYaw = 0.0;
       dr.lookPitch = 0.22;
-      dr.targetSpeed = 18.0;
+      dr.roll = 0.0;
+      dr.targetSpeed = 19.0;
       dr.manualRoll = 0.0;
-      showToast('🪽 Przejmujesz stery! [W]/[S] prędkość • [A]/[D] skręt • [Q]/[.] roll • [Spacja]/[Ctrl] wysokość • [E] lądowanie');
+      showToast('🪽 Przejmujesz stery! Użyj 2 joysticków lub klawiatury ([W/S] ciąg, [A/D] skręt, [Q/.] roll)');
     }
 
     const yawDiff = wrapAngle(desiredYaw - dr.yaw);
-    dr.yaw = wrapAngle(dr.yaw + clamp(yawDiff, -1.8, 1.8) * dt * 2.0);
-    dr.fwdSpeed = lerp(dr.fwdSpeed, desiredSpd, 1.0 - Math.exp(-dt * 2.6));
+    dr.yaw = wrapAngle(dr.yaw + clamp(yawDiff, -2.0, 2.0) * dt * 2.2);
+    dr.fwdSpeed = lerp(dr.fwdSpeed, desiredSpd, 1.0 - Math.exp(-dt * 3.2));
     dr.targetSpeed = dr.fwdSpeed;
-    dr.hoverMix = lerp(dr.hoverMix, desiredHover, 1.0 - Math.exp(-dt * 3.2));
-    dr.flapAmp = lerp(dr.flapAmp, desiredAmp, 1.0 - Math.exp(-dt * 3.5));
-    dr.roll = lerp(dr.roll, desiredRoll, 1.0 - Math.exp(-dt * 3.6));
+    dr.hoverMix = lerp(dr.hoverMix, desiredHover, 1.0 - Math.exp(-dt * 3.8));
+    dr.flapAmp = lerp(dr.flapAmp, desiredAmp, 1.0 - Math.exp(-dt * 4.0));
+    if (directRoll) {
+      dr.roll = desiredRoll;
+    } else {
+      dr.roll = lerp(wrapAngle(dr.roll), desiredRoll, 1.0 - Math.exp(-dt * 4.5));
+    }
 
-    const beatRate = 3.55 * (0.95 + dr.flapAmp * 0.28 + dr.hoverMix * 0.16);
+    const beatRate = 3.65 * (0.95 + dr.flapAmp * 0.28 + dr.hoverMix * 0.18);
     dr.flapPhase += beatRate * dt;
-    dr.tailPhase += (3.8 + dr.hoverMix * 0.8) * dt;
+    dr.tailPhase += (4.0 + dr.hoverMix * 0.9) * dt;
     const p = dr.flapPhase;
     const beat = Math.sin(p) + 0.18 * Math.sin(2.0 * p);
     const dBeat = Math.cos(p) + 0.36 * Math.cos(2.0 * p);
     const curCos = Math.cos(p);
-    if (dr.lastFlapCos >= 0 && curCos < 0) playWingFlapSound(1.12 + dr.flapAmp * 0.18);
+    if (dr.lastFlapCos >= 0 && curCos < 0) playWingFlapSound(1.15 + dr.flapAmp * 0.20);
     dr.lastFlapCos = curCos;
 
     const downstroke = Math.max(0.0, -dBeat);
     const upstroke = Math.max(0.0, dBeat);
     dr.wingLiftPulse = lerp(dr.wingLiftPulse, clamp(downstroke * dr.flapAmp * 0.72, 0, 1), 1.0 - Math.exp(-dt * 12.0));
 
-    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * 2.8));
-    dr.vy += (downstroke - upstroke) * 5.4 * dr.flapAmp * dt;
+    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * 3.2));
+    dr.vy += (downstroke - upstroke) * 5.2 * dr.flapAmp * dt;
     dr.x = clamp(dr.x + Math.sin(dr.yaw) * dr.fwdSpeed * dt, -620, 620);
     dr.z = clamp(dr.z + Math.cos(dr.yaw) * dr.fwdSpeed * dt, -600, 480);
     dr.y = Math.max(groundRestY + 2.0, dr.y + dr.vy * dt);
@@ -7759,7 +8368,7 @@ function updateMountedDragon(dr, dt, nowSec) {
     dr.heaveY = -beat * heaveAmp;
     dr.pitchBob = Math.cos(p) * lerp(0.055, 0.09, dr.hoverMix) * dr.flapAmp;
     const flightPitch = clamp(-Math.atan2(dr.vy, Math.max(8.0, dr.fwdSpeed)), -0.45, 0.45);
-    dr.pitch = lerp(dr.pitch, lerp(flightPitch, -0.42, dr.hoverMix), 1.0 - Math.exp(-dt * 3.8));
+    dr.pitch = lerp(dr.pitch, lerp(flightPitch, -0.44, dr.hoverMix), 1.0 - Math.exp(-dt * 4.2));
   }
   // ---- STATE 1: GROUNDED (Perched / Walking on Terrain with Legs Planted!) ----
   else if (dr.flightState === 'ground') {
@@ -7784,7 +8393,11 @@ function updateMountedDragon(dr, dt, nowSec) {
     const tgtWalk = clamp(fwdIn, -0.5, 1.0) * (boostIn ? 6.5 : 3.8);
     dr.fwdSpeed = lerp(dr.fwdSpeed, tgtWalk, 1.0 - Math.exp(-dt * 5.5));
     if (Math.abs(dr.fwdSpeed) > 0.08 || Math.abs(turnIn) > 0.08) {
+      const prevStepIdx = Math.floor((dr.walkPhase || 0) / Math.PI);
       dr.walkPhase += (Math.abs(dr.fwdSpeed) * 1.65 + Math.abs(turnIn) * 2.2) * dt;
+      if (Math.floor(dr.walkPhase / Math.PI) !== prevStepIdx) {
+        playDragonFootstep(4);
+      }
       if (Math.abs(dr.fwdSpeed) > 0.08) {
         const nx = dr.x + Math.sin(dr.yaw) * dr.fwdSpeed * dt;
         const nz = dr.z + Math.cos(dr.yaw) * dr.fwdSpeed * dt;
@@ -7835,7 +8448,36 @@ function updateMountedDragon(dr, dt, nowSec) {
 
     // Steering & orientation control (in hover: A/D rotates yaw 360° in place, W/S tilts pitch orientation!)
     const turnRate = dr.hoverMode ? 2.15 : ((dr.fwdSpeed < 6.0 ? 1.65 : 1.22) * (boostIn ? 1.15 : 1.0));
-    dr.yaw = wrapAngle(dr.yaw + turnIn * turnRate * dt);
+    let edgeTurnBoost = 0.0;
+    // Terrain-edge safety guard: if flying too close to any border, gently curve ~90°+ back over the terrain!
+    const edgeMargin = 95.0;
+    const dWest = dr.x - (-620.0), dEast = 620.0 - dr.x;
+    const dNorth = dr.z - (-600.0), dSouth = 480.0 - dr.z;
+    const minEdgeDist = Math.min(dWest, dEast, dNorth, dSouth);
+    if (minEdgeDist < edgeMargin && !dr.hoverMode && dr.fwdSpeed > 2.5) {
+      // Compute inward normal from whichever border(s) we are approaching
+      let inX = 0.0, inZ = 0.0;
+      if (dWest < edgeMargin) inX += (1.0 - dWest / edgeMargin);
+      if (dEast < edgeMargin) inX -= (1.0 - dEast / edgeMargin);
+      if (dNorth < edgeMargin) inZ += (1.0 - dNorth / edgeMargin);
+      if (dSouth < edgeMargin) inZ -= (1.0 - dSouth / edgeMargin);
+      const inLen = Math.hypot(inX, inZ) || 1.0;
+      inX /= inLen; inZ /= inLen;
+      const fx = Math.sin(dr.yaw), fz = Math.cos(dr.yaw);
+      const outDot = -(fx * inX + fz * inZ); // > 0 when flying outward toward the terrain edge!
+      if (outDot > -0.15) {
+        // Choose the smoother ~90° tangent turn direction (left or right) that curves cleanly back over the terrain!
+        const cross = fx * inZ - fz * inX; // sign tells which side is inward
+        const turnSign = (cross >= 0) ? -1.0 : 1.0; // +1 = turn left, -1 = turn right
+        const urg = clamp(1.0 - minEdgeDist / edgeMargin, 0.15, 1.0);
+        edgeTurnBoost = turnSign * (0.68 + urg * 0.72);
+        if (!dr._edgeToastTime || nowSec - dr._edgeToastTime > 7.0) {
+          dr._edgeToastTime = nowSec;
+          showToast('🧭 Granica terenu — smok łagodnie zawraca nad półwysep');
+        }
+      }
+    }
+    dr.yaw = wrapAngle(dr.yaw + (turnIn * turnRate + edgeTurnBoost) * dt);
     if (dr.hoverMode) {
       if (Math.abs(stickRY) > 0.05) {
         // Right Stick Up tilts nose/head UP (-pitch), Down tilts nose/head DOWN (+pitch)
@@ -7860,7 +8502,7 @@ function updateMountedDragon(dr, dt, nowSec) {
       dr.manualRoll = lerp(dr.manualRoll, 0.0, 1.0 - Math.exp(-dt * 2.8));
     }
     const bankScale = (1.0 - dr.hoverMix * 0.55);
-    const turnBank = -turnIn * (0.42 + clamp(dr.fwdSpeed / 34.0, 0, 0.34) + (boostIn ? 0.20 : 0.0)) * bankScale;
+    const turnBank = -(turnIn + edgeTurnBoost * 0.65) * (0.42 + clamp(dr.fwdSpeed / 34.0, 0, 0.34) + (boostIn ? 0.20 : 0.0)) * bankScale;
     const tgtRoll = clamp(turnBank + dr.manualRoll, -1.35, 1.35);
     dr.roll = lerp(dr.roll, tgtRoll, 1.0 - Math.exp(-dt * 5.2));
 
@@ -8024,7 +8666,7 @@ function updateMountedDragon(dr, dt, nowSec) {
     dr.fireTimer -= dt;
     dr.jawAmt = lerp(dr.jawAmt, 1.0, 1.0 - Math.exp(-dt * 9.0));
     dr.fireGlow = lerp(dr.fireGlow, 1.0, 1.0 - Math.exp(-dt * 12.0));
-    spawnDragonFire(dr, dr.fwdSpeed, dt);
+    if (!(dr.introFlight && dr.introTimer < 2.25)) spawnDragonFire(dr, dr.fwdSpeed, dt);
   } else {
     dr.jawAmt = lerp(dr.jawAmt, 0.0, 1.0 - Math.exp(-dt * 4.5));
     dr.fireGlow = lerp(dr.fireGlow, 0.0, 1.0 - Math.exp(-dt * 7.0));
@@ -8093,6 +8735,7 @@ function updateDragons(dt, nowSec) {
           dr.snapClickStep = 0;
           dr.idleDur = pick === 'yawn' ? 3.4 : (pick === 'wing_stretch' ? 3.2 : (pick === 'roar' ? 2.5 : (pick === 'fire' ? 2.8 : (pick === 'head_shake' ? 2.0 : 1.5))));
           if (pick === 'roar' && hDistP < 120) playDragonRoar(hDistP);
+          if (pick === 'yawn' && hDistP < 55) playDragonYawnSound(hDistP);
           if (pick === 'wing_stretch' && hDistP < 55) playWingFlapSound(0.65);
         }
       } else {
@@ -8130,6 +8773,7 @@ function updateDragons(dt, nowSec) {
             tgtWingFlare = 0.48;
             tgtFireGlow = 1.0;
             if (dr.snapClickStep === 0 && hDistP < 120) {
+              playFireIgnitionSound(hDistP);
               playDragonRoar(hDistP * 1.1);
               dr.snapClickStep = 1;
             }
@@ -9058,24 +9702,33 @@ function renderSkyDome(eye, ctr, fov, asp, timeSec) {
 
 function renderClouds(camX, camZ, vpClouds) {
   const tm = getCurrentTimeState();
-  const cloudFogEnd = Math.max(520.0, activeFogEnd + 95.0);
-  const maxCloudDist = cloudFogEnd + 40.0;
+  const cloudFogEnd = Math.max(560.0, activeFogEnd + 115.0);
+  const maxCloudDist = cloudFogEnd + 50.0;
   const maxCloudD2 = maxCloudDist * maxCloudDist;
-  for (let i = 0; i < 16; i++) _f32VP[i] = vpClouds[i];
-  gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
-  gl.uniform1f(loc.uReceiveShadow, 0.0);
-  gl.uniform1f(loc.uIndoorLightOn, 0.0);
-  gl.uniform1f(loc.uFogStart, cloudFogEnd * 0.42);
-  gl.uniform1f(loc.uFogEnd, cloudFogEnd);
+  const vis = [];
   for (let i = 0; i < clouds.length; i++) {
     const c = clouds[i];
     const dx = c.x - camX, dz = c.z - camZ;
     const d2 = dx*dx + dz*dz;
     if (d2 > maxCloudD2) continue;
-    if (!inViewFrustum(dx, dz, d2, c.sx * 1.4)) continue;
+    if (!inViewFrustum(dx, dz, d2, c.sx * 1.5)) continue;
+    vis.push({ c, d2 });
+  }
+  if (vis.length === 0) return;
+  vis.sort((a, b) => b.d2 - a.d2); // back-to-front for smooth semi-transparent fluffy blending
+
+  for (let i = 0; i < 16; i++) _f32VP[i] = vpClouds[i];
+  gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
+  gl.uniform1f(loc.uReceiveShadow, 0.0);
+  gl.uniform1f(loc.uIndoorLightOn, 0.0);
+  gl.uniform1f(loc.uSnowMode, 8.0); // Volumetric fluffy fair-weather cumulus shader!
+  gl.uniform1f(loc.uFogStart, cloudFogEnd * 0.45);
+  gl.uniform1f(loc.uFogEnd, cloudFogEnd);
+  for (let i = 0; i < vis.length; i++) {
+    const c = vis[i].c;
     const m = mat4Mul(
       mat4T(c.x, c.y, c.z),
-      mat4Mul(mat4RY(c.yaw), [c.sx,0,0,0, 0,c.sy,0,0, 0,0,c.sz,0, 0,0,0,1])
+      mat4Mul(mat4RY(c.yaw), [c.sx * 1.12,0,0,0, 0,c.sy * 1.08,0,0, 0,0,c.sz * 1.12,0, 0,0,0,1])
     );
     drawBuf(
       cloudBufs[c.meshIdx], m,
@@ -9083,6 +9736,650 @@ function renderClouds(camX, camZ, vpClouds) {
       tm.cloudTint[0], tm.cloudTint[1], tm.cloudTint[2]
     );
   }
+  gl.uniform1f(loc.uSnowMode, 0.0);
+  gl.uniform1f(loc.uReceiveShadow, 1.0);
+  gl.uniform1f(loc.uIndoorLightOn, getIndoorLightStrength());
+  gl.uniform1f(loc.uFogStart, activeFogStart);
+  gl.uniform1f(loc.uFogEnd, activeFogEnd);
+}
+
+// ===================== DYNAMIC MOVING SUPERCELL STORM FRONT (360° + DIAGONAL + INTERNAL FLASHES) =====================
+const stormCloudBufs = [];
+let stormFrontWallBuf = null;
+let stormRainBuf = null;
+const stormClouds = [];
+
+(function buildHighDetailStormFront() {
+  let seed = 7919;
+  const srnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+  function cloudBump(nx, ny, nz, ph) {
+    const b1 = Math.sin(nx * 3.2 + ph) * Math.cos(ny * 2.9 - ph * 0.7) * Math.sin(nz * 3.1 + ph * 0.5);
+    const b2 = Math.sin(nx * 6.4 - nz * 5.2 + ph * 1.3) * Math.cos(ny * 5.8 + ph);
+    return b1 * 0.13 + b2 * 0.055;
+  }
+
+  function addCloudLobe(P, N, C, cx, cy, cz, rx, ry, rz, rings, segs, ph, colBot, colMid, colTop) {
+    const grid = [];
+    for (let r = 0; r <= rings; r++) {
+      const v = r / rings;
+      const phi = v * Math.PI;
+      const sp = Math.sin(phi), cp = Math.cos(phi);
+      const row = [];
+      for (let s = 0; s <= segs; s++) {
+        const u = s / segs;
+        const th = u * Math.PI * 2;
+        const nx = sp * Math.cos(th), ny = cp, nz = sp * Math.sin(th);
+        const disp = 1.0 + cloudBump(nx, ny, nz, ph);
+        const flatY = ny < 0 ? (ny * 0.72) : ny;
+        const px = cx + nx * rx * disp;
+        const py = cy + flatY * ry * disp;
+        const pz = cz + nz * rz * disp;
+        const hT = clamp((ny + 1.0) * 0.5, 0, 1);
+        const crev = clamp(0.86 + cloudBump(nx, ny, nz, ph) * 1.35, 0.68, 1.12);
+        let cr, cg, cb;
+        if (hT < 0.52) {
+          const k = hT / 0.52;
+          cr = lerp(colBot[0], colMid[0], k) * crev;
+          cg = lerp(colBot[1], colMid[1], k) * crev;
+          cb = lerp(colBot[2], colMid[2], k) * crev;
+        } else {
+          const k = (hT - 0.52) / 0.48;
+          cr = lerp(colMid[0], colTop[0], k) * crev;
+          cg = lerp(colMid[1], colTop[1], k) * crev;
+          cb = lerp(colMid[2], colTop[2], k) * crev;
+        }
+        const nLen = Math.hypot(nx / rx, ny / ry, nz / rz) || 1;
+        row.push({ p: [px, py, pz], n: [(nx / rx) / nLen, (ny / ry) / nLen, (nz / rz) / nLen], c: [clamp(cr,0,1), clamp(cg,0,1), clamp(cb,0,1), 1.0] });
+      }
+      grid.push(row);
+    }
+    for (let r = 0; r < rings; r++) {
+      for (let s = 0; s < segs; s++) {
+        const a = grid[r][s], b = grid[r + 1][s], c = grid[r + 1][s + 1], d = grid[r][s + 1];
+        const tris = [a, b, c, a, c, d];
+        for (let k = 0; k < 6; k++) {
+          const vt = tris[k];
+          P.push(vt.p[0], vt.p[1], vt.p[2]);
+          N.push(vt.n[0], vt.n[1], vt.n[2]);
+          C.push(vt.c[0], vt.c[1], vt.c[2], vt.c[3]);
+        }
+      }
+    }
+  }
+
+  const specs = [
+    { // 0: Shelf / Arcus Front Bank
+      bot: [0.16, 0.19, 0.27], mid: [0.34, 0.38, 0.48], top: [0.56, 0.60, 0.70],
+      lobes: [
+        [ 0.00, 0.00,  0.00, 1.05, 0.52, 0.78],
+        [-0.78, -0.06, 0.14, 0.76, 0.44, 0.64],
+        [ 0.78, -0.05, 0.12, 0.78, 0.45, 0.66],
+        [-0.38,  0.26, -0.10, 0.68, 0.48, 0.60],
+        [ 0.42,  0.28, -0.14, 0.70, 0.50, 0.62],
+        [ 0.02,  0.38, -0.18, 0.62, 0.46, 0.58],
+        [-1.25, -0.14, 0.22, 0.58, 0.34, 0.52],
+        [ 1.24, -0.12, 0.18, 0.60, 0.36, 0.54],
+        [ 0.00, -0.22, 0.34, 0.92, 0.28, 0.48],
+      ]
+    },
+    { // 1: Boiling Cumulonimbus Cauliflower Tower
+      bot: [0.20, 0.23, 0.33], mid: [0.42, 0.46, 0.58], top: [0.74, 0.78, 0.87],
+      lobes: [
+        [ 0.00, -0.35, 0.00, 0.96, 0.54, 0.86],
+        [-0.55, -0.24, 0.18, 0.66, 0.48, 0.62],
+        [ 0.56, -0.22, 0.15, 0.68, 0.50, 0.64],
+        [-0.28,  0.14, 0.12, 0.64, 0.58, 0.58],
+        [ 0.32,  0.18, -0.08, 0.66, 0.60, 0.60],
+        [ 0.00,  0.48, 0.04, 0.68, 0.62, 0.64],
+        [-0.34,  0.66, -0.06, 0.48, 0.48, 0.46],
+        [ 0.30,  0.72, 0.08, 0.46, 0.46, 0.45],
+        [ 0.02,  0.94, 0.00, 0.44, 0.42, 0.42],
+        [ 0.00,  0.22, 0.44, 0.52, 0.44, 0.46],
+      ]
+    },
+    { // 2: High Spreading Anvil Deck
+      bot: [0.24, 0.28, 0.38], mid: [0.50, 0.54, 0.66], top: [0.80, 0.84, 0.92],
+      lobes: [
+        [ 0.00, 0.05,  0.00, 1.35, 0.34, 0.96],
+        [-0.95, 0.00,  0.12, 0.88, 0.28, 0.72],
+        [ 0.96, 0.02, -0.08, 0.90, 0.29, 0.74],
+        [-0.42, 0.18, -0.15, 0.78, 0.32, 0.68],
+        [ 0.46, 0.16,  0.16, 0.80, 0.30, 0.70],
+        [ 0.00, 0.26,  0.00, 0.74, 0.28, 0.64],
+        [-1.55, -0.04, 0.18, 0.68, 0.22, 0.56],
+        [ 1.56, -0.03, 0.14, 0.70, 0.22, 0.58],
+      ]
+    },
+    { // 3: Dark Brooding Mammatus / Scud Underside
+      bot: [0.12, 0.14, 0.21], mid: [0.24, 0.27, 0.36], top: [0.40, 0.44, 0.54],
+      lobes: [
+        [ 0.00,  0.00, 0.00, 0.92, 0.42, 0.72],
+        [-0.64, -0.18, 0.16, 0.52, 0.36, 0.48],
+        [ 0.62, -0.16, 0.14, 0.54, 0.38, 0.50],
+        [-0.22, -0.26, 0.26, 0.44, 0.32, 0.42],
+        [ 0.26, -0.24, 0.22, 0.46, 0.34, 0.44],
+        [ 0.00,  0.16, -0.18, 0.74, 0.38, 0.62],
+      ]
+    },
+  ];
+
+  for (let si = 0; si < specs.length; si++) {
+    const sp = specs[si];
+    const P = [], N = [], C = [];
+    for (let li = 0; li < sp.lobes.length; li++) {
+      const [lx, ly, lz, rx, ry, rz] = sp.lobes[li];
+      addCloudLobe(P, N, C, lx, ly, lz, rx, ry, rz, 8, 12, si * 3.1 + li * 1.7, sp.bot, sp.mid, sp.top);
+    }
+    stormCloudBufs.push(makeBuf({ pos: P, nor: N, col: C }));
+  }
+
+  // Build continuous fused Storm Spine Wall in LOCAL STORM SPACE (centered at X=0, Z=0, advancing toward +Z!)
+  {
+    const P = [], N = [], C = [];
+    const segCount = 22;
+    for (let i = 0; i < segCount; i++) {
+      const u = i / (segCount - 1);
+      const x = lerp(-410, 410, u);
+      const arcZ = Math.sin(u * Math.PI) * 38 + Math.sin(u * Math.PI * 3.0) * 14;
+      const baseH = 66 + Math.sin(u * Math.PI) * 14 + Math.cos(u * Math.PI * 5.0) * 7;
+      const rx = 56 + Math.sin(u * Math.PI * 2.0) * 12;
+      const ry = 30 + Math.sin(u * Math.PI) * 12;
+      const rz = 52 + Math.cos(u * Math.PI * 3.0) * 10;
+      addCloudLobe(P, N, C, x, baseH, arcZ, rx, ry, rz, 7, 10, i * 1.13,
+        [0.14, 0.17, 0.25], [0.28, 0.32, 0.43], [0.50, 0.55, 0.67]);
+      addCloudLobe(P, N, C, x + Math.sin(i * 2.1) * 14, baseH + 34 + Math.sin(i * 1.7) * 10, arcZ - 26, rx * 0.95, ry * 1.15, rz * 0.95, 7, 10, i * 2.31 + 4.0,
+        [0.19, 0.22, 0.32], [0.38, 0.42, 0.54], [0.68, 0.72, 0.82]);
+    }
+    stormFrontWallBuf = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // Build Wind-Slanted Rain & Hail Curtains in LOCAL STORM SPACE (centered at X=0, Z=0)
+  {
+    const P = [], N = [], C = [];
+    const curtainCount = 16;
+    for (let i = 0; i < curtainCount; i++) {
+      const u = (i + 0.5) / curtainCount;
+      const cx = lerp(-330, 330, u) + (srnd() - 0.5) * 24;
+      const cz = Math.sin(u * Math.PI) * 32 - srnd() * 44;
+      const w = 44 + srnd() * 38;
+      const topY = 62 + srnd() * 14;
+      const botY = -4.0;
+      const slantX = 14.0 + srnd() * 10.0;
+      const ang = (srnd() - 0.5) * 0.45;
+      const ca = Math.cos(ang) * w * 0.5, sa = Math.sin(ang) * w * 0.5;
+      const v0 = [cx - ca, topY, cz - sa];
+      const v1 = [cx + ca, topY, cz + sa];
+      const v2 = [cx + ca + slantX, botY, cz + sa + 10];
+      const v3 = [cx - ca + slantX, botY, cz - sa + 10];
+      const topCol = [0.22, 0.26, 0.35, 0.25];
+      const botCol = [0.26, 0.30, 0.38, 0.04];
+      const tris = [
+        [v0, topCol], [v1, topCol], [v2, botCol],
+        [v0, topCol], [v2, botCol], [v3, botCol],
+        [v0, topCol], [v2, botCol], [v1, topCol],
+        [v0, topCol], [v3, botCol], [v2, botCol],
+      ];
+      for (let k = 0; k < tris.length; k++) {
+        P.push(tris[k][0][0], tris[k][0][1], tris[k][0][2]);
+        N.push(0, 0.2, 0.98);
+        C.push(tris[k][1][0], tris[k][1][1], tris[k][1][2], tris[k][1][3]);
+      }
+    }
+    stormRainBuf = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // 72 Interlocking Multi-Transparency, Multi-Speed, Slightly Differentially-Directed Cloud Layers (Always Intersecting!)
+  const tiers = [
+    // Tier 0: Fast wispy scud / mammatus underside (lower opacity 0.42-0.62, higher shear speed & angle)
+    { count: 18, meshIdx: 3, yMin: 44,  yMax: 62,  sxMin: 44, sxMax: 70, syMin: 24, syMax: 36, szMin: 38, szMax: 60, zOff: 16,  opMin: 0.42, opMax: 0.62, shearAmp: 34, shearSpd: 0.36, tint: [0.85, 0.88, 0.96] },
+    // Tier 1: Dense dark arcus / shelf front (high opacity 0.78-0.92, medium shear)
+    { count: 20, meshIdx: 0, yMin: 60,  yMax: 84,  sxMin: 58, sxMax: 88, syMin: 34, syMax: 48, szMin: 46, szMax: 70, zOff: 0,   opMin: 0.76, opMax: 0.92, shearAmp: 24, shearSpd: 0.24, tint: [0.92, 0.95, 1.00] },
+    // Tier 2: Boiling cumulonimbus updraft towers (varied 0.68-0.90 opacity, churning updraft motion)
+    { count: 20, meshIdx: 1, yMin: 96,  yMax: 146, sxMin: 54, sxMax: 84, syMin: 48, syMax: 74, szMin: 48, szMax: 76, zOff: -30, opMin: 0.68, opMax: 0.90, shearAmp: 28, shearSpd: 0.20, tint: [0.96, 0.98, 1.02] },
+    // Tier 3: Translucent high-altitude spreading anvil canopy (feathery 0.38-0.64 opacity, gentle high-alt shear)
+    { count: 14, meshIdx: 2, yMin: 162, yMax: 210, sxMin: 80, sxMax: 128, syMin: 34, syMax: 52, szMin: 64, szMax: 100, zOff: -42, opMin: 0.38, opMax: 0.64, shearAmp: 38, shearSpd: 0.16, tint: [0.95, 0.97, 1.02] },
+  ];
+  for (let ti = 0; ti < tiers.length; ti++) {
+    const tr = tiers[ti];
+    for (let i = 0; i < tr.count; i++) {
+      const u = (i + 0.5) / tr.count;
+      const lx = lerp(-390, 390, u) + (srnd() - 0.5) * 30;
+      const lz = Math.sin(u * Math.PI) * 38 + tr.zOff + (srnd() - 0.5) * 30;
+      const y = lerp(tr.yMin, tr.yMax, srnd()) + Math.sin(u * Math.PI) * 10;
+      // Slightly different travel/shear direction per cloud layer (-28°..+28°), bounded so they always intersect!
+      const shearDir = (srnd() - 0.5) * 0.95;
+      stormClouds.push({
+        baseLx: lx, baseLz: lz, baseY: y,
+        lx, y, lz,
+        wx: lx, wz: lz, // cached world coords updated each frame
+        sx: lerp(tr.sxMin, tr.sxMax, srnd()),
+        sy: lerp(tr.syMin, tr.syMax, srnd()),
+        sz: lerp(tr.szMin, tr.szMax, srnd()),
+        yaw: (srnd() - 0.5) * 0.75,
+        meshIdx: tr.meshIdx,
+        tint: tr.tint,
+        opacity: lerp(tr.opMin, tr.opMax, srnd()),
+        phase: srnd() * Math.PI * 2,
+        shearAmp: tr.shearAmp * (0.65 + srnd() * 0.7),
+        shearSpd: tr.shearSpd * (0.75 + srnd() * 0.6),
+        shearCos: Math.cos(shearDir),
+        shearSin: Math.sin(shearDir),
+        bobAmp: 2.0 + srnd() * 3.2,
+      });
+    }
+  }
+})();
+
+// Dynamic 3D Moving Storm Front + Continuous Internal Flickering Lightning + Cloud-to-Ground Bolt State
+const stormState = {
+  phase: 'moving',    // 'moving' | 'waiting'
+  waitTimer: 0.0,
+  moveYaw: 0.0,       // direction of travel (0 = North->South along +Z; diagonals & all 8+ directions supported!)
+  travelPos: -455.0,  // sweeps from -540 to +560 along moveYaw
+  travelSpeed: 13.5,  // slow, ominous creeping speed (m/s)
+  centerX: 0.0,
+  centerZ: -455.0,
+  fade: 1.0,          // smooth 0..1 fade-in at spawn border and fade-out at far border
+  nextStrike: 3.5,
+  age: 99.0,
+  maxAge: 2.2,
+  flash: 0.0,         // cloud-to-ground blinding flash intensity (0..1)
+  afterimage: 0.0,    // fading light afterimage intensity (0..1)
+  strikeX: 0.0,
+  strikeY: 0.0,
+  strikeZ: -440.0,
+  cloudY: 145.0,
+  boltBuf: null,
+  // Always-active flickering internal sheet-lightning cells dancing inside different parts of the storm!
+  internalFlashes: [
+    { lx: -210, ly: 108, lz: -10, timer: 0.4, intensity: 0.0, wx: 0, wz: 0 },
+    { lx:  -55, ly: 122, lz:  12, timer: 1.1, intensity: 0.0, wx: 0, wz: 0 },
+    { lx:   95, ly: 115, lz:  -8, timer: 0.7, intensity: 0.0, wx: 0, wz: 0 },
+    { lx:  235, ly: 102, lz:   5, timer: 1.5, intensity: 0.0, wx: 0, wz: 0 },
+  ],
+};
+
+function spawnRandomDirectionStorm(initial = false) {
+  // Pick any cardinal or diagonal compass direction (0°, 45°, 90°, 135°, 180°, 225°, 270°, 315° ± 15° organic jitter)
+  const sector = initial ? 0 : Math.floor(Math.random() * 8);
+  const jitter = initial ? 0.0 : (Math.random() - 0.5) * 0.45;
+  stormState.moveYaw = wrapAngle(sector * (Math.PI * 0.25) + jitter);
+  stormState.travelSpeed = 12.5 + Math.random() * 5.0; // slow ominous sweep (~65-85s across terrain)
+  stormState.travelPos = initial ? -455.0 : -560.0;
+  stormState.phase = 'moving';
+  stormState.fade = initial ? 1.0 : 0.0;
+  stormState.nextStrike = 3.2 + Math.random() * 4.0;
+  stormState.centerX = Math.sin(stormState.moveYaw) * stormState.travelPos;
+  stormState.centerZ = Math.cos(stormState.moveYaw) * stormState.travelPos;
+}
+spawnRandomDirectionStorm(true);
+
+function stormLocalToWorld(lx, lz) {
+  const cY = Math.cos(stormState.moveYaw), sY = Math.sin(stormState.moveYaw);
+  return [
+    stormState.centerX + lx * cY + lz * sY,
+    stormState.centerZ - lx * sY + lz * cY
+  ];
+}
+
+function appendRibbonSegment(pos, nor, col, ax, ay, az, bx, by, bz, radius, alpha) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const len = Math.hypot(dx, dy, dz) || 1.0;
+  const ux = dx / len, uy = dy / len, uz = dz / len;
+  let px = -uz, py = 0, pz = ux;
+  let pl = Math.hypot(px, py, pz);
+  if (pl < 0.01) { px = 1; py = 0; pz = 0; pl = 1; }
+  px /= pl; pz /= pl;
+  const qx = uy * pz - uz * py;
+  const qy = uz * px - ux * pz;
+  const qz = ux * py - uy * px;
+
+  const planes = [[px * radius, py * radius, pz * radius], [qx * radius, qy * radius, qz * radius]];
+  for (let pi = 0; pi < 2; pi++) {
+    const [ox, oy, oz] = planes[pi];
+    const v0 = [ax - ox, ay - oy, az - oz];
+    const v1 = [ax + ox, ay + oy, az + oz];
+    const v2 = [bx + ox, by + oy, bz + oz];
+    const v3 = [bx - ox, by - oy, bz - oz];
+    const tris = [v0, v1, v2, v0, v2, v3];
+    for (let vi = 0; vi < 6; vi++) {
+      pos.push(tris[vi][0], tris[vi][1], tris[vi][2]);
+      nor.push(0, 1, 0);
+      col.push(1.0, 1.0, 1.0, alpha);
+    }
+  }
+}
+
+function buildProceduralLightningBolt(sx, syTop, sz, syBot) {
+  const pos = [], nor = [], col = [];
+  const segs = 20;
+  const mainPts = [];
+  const driftX = (Math.random() - 0.5) * 48.0;
+  const driftZ = (Math.random() - 0.5) * 32.0;
+
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const y = lerp(syTop, syBot, u);
+    const jag = Math.sin(u * Math.PI) * 18.0;
+    const px = sx + driftX * u + (Math.random() - 0.5) * jag;
+    const pz = sz + driftZ * u + (Math.random() - 0.5) * jag;
+    mainPts.push([px, y, pz]);
+  }
+  const endPt = mainPts[mainPts.length - 1];
+  stormState.strikeX = endPt[0];
+  stormState.strikeY = endPt[1];
+  stormState.strikeZ = endPt[2];
+
+  for (let i = 0; i < mainPts.length - 1; i++) {
+    const a = mainPts[i], b = mainPts[i + 1];
+    const rad = lerp(1.55, 0.95, i / mainPts.length);
+    appendRibbonSegment(pos, nor, col, a[0], a[1], a[2], b[0], b[1], b[2], rad, 1.0);
+  }
+
+  const numBranches = 3 + Math.floor(Math.random() * 3);
+  for (let br = 0; br < numBranches; br++) {
+    const startIdx = 2 + Math.floor(Math.random() * (segs - 6));
+    let [bx, by, bz] = mainPts[startIdx];
+    const bAng = Math.random() * Math.PI * 2;
+    const bSpd = 14.0 + Math.random() * 18.0;
+    const bSegs = 5 + Math.floor(Math.random() * 5);
+    for (let s = 0; s < bSegs; s++) {
+      const nx = bx + Math.cos(bAng) * bSpd * 0.45 + (Math.random() - 0.5) * 10.0;
+      const ny = by - (7.0 + Math.random() * 9.0);
+      const nz = bz + Math.sin(bAng) * bSpd * 0.45 + (Math.random() - 0.5) * 10.0;
+      const rad = lerp(0.75, 0.22, s / bSegs);
+      appendRibbonSegment(pos, nor, col, bx, by, bz, nx, ny, nz, rad, 0.82);
+      bx = nx; by = ny; bz = nz;
+      if (by <= syBot + 2.0) break;
+    }
+  }
+
+  if (!stormState.boltBuf) {
+    stormState.boltBuf = { pb: gl.createBuffer(), nb: gl.createBuffer(), cb: gl.createBuffer(), count: 0 };
+  }
+  const b = stormState.boltBuf;
+  b.count = pos.length / 3;
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.pb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.nb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(nor), gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, b.cb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(col), gl.DYNAMIC_DRAW);
+}
+
+function triggerStormLightning(camX, camY, camZ) {
+  // Strike from a random spot underneath the CURRENT MOVING storm front!
+  const locX = lerp(-290, 290, Math.random());
+  const locZ = lerp(-45, 45, Math.random());
+  const [bx, bz] = stormLocalToWorld(locX, locZ);
+  const gY = Math.max(queryGround(bx, bz, false).y, WATER_Y);
+  const topY = 122.0 + Math.random() * 38.0;
+  stormState.cloudY = topY;
+  stormState.age = 0.0;
+  stormState.maxAge = 2.15;
+  buildProceduralLightningBolt(bx, topY, bz, gY);
+
+  const dist = Math.hypot(stormState.strikeX - camX, stormState.strikeY - camY, stormState.strikeZ - camZ);
+  playThunderSound(dist);
+}
+
+function updateStormFront(dt, nowSec) {
+  const lx = (mode === 'dragon' && mountedDragon) ? mountedDragon.x : (mode === 'drive' ? car.x : player.x);
+  const ly = (mode === 'dragon' && mountedDragon) ? mountedDragon.y : (mode === 'drive' ? car.y : player.y);
+  const lz = (mode === 'dragon' && mountedDragon) ? mountedDragon.z : (mode === 'drive' ? car.z : player.z);
+
+  if (stormState.phase === 'waiting') {
+    stormState.fade = lerp(stormState.fade, 0.0, 1.0 - Math.exp(-dt * 2.5));
+    stormState.flash = 0.0;
+    stormState.afterimage = 0.0;
+    stormState.waitTimer -= dt;
+    if (stormState.waitTimer <= 0) {
+      spawnRandomDirectionStorm(false);
+    }
+    const flEl = document.getElementById('lightningFlash');
+    if (flEl) flEl.style.opacity = '0';
+    return;
+  }
+
+  // Advance storm front steadily across the terrain from spawn edge (-560) to opposite edge (+560)
+  stormState.travelPos += stormState.travelSpeed * dt;
+  stormState.centerX = Math.sin(stormState.moveYaw) * stormState.travelPos;
+  stormState.centerZ = Math.cos(stormState.moveYaw) * stormState.travelPos;
+
+  // Smooth fade-in near spawn edge and fade-out near far opposite edge
+  const fadeIn = clamp((stormState.travelPos - (-560.0)) / 95.0, 0, 1);
+  const fadeOut = clamp((580.0 - stormState.travelPos) / 110.0, 0, 1);
+  stormState.fade = Math.min(fadeIn, fadeOut);
+
+  if (stormState.travelPos >= 580.0) {
+    stormState.phase = 'waiting';
+    stormState.waitTimer = 20.0; // Wait 20 seconds before spawning from a new random (cardinal or diagonal) direction!
+    stormState.fade = 0.0;
+    return;
+  }
+
+  // Update each cloud layer with its own differential speed & slightly different direction while staying intersecting!
+  const cY = Math.cos(stormState.moveYaw), sY = Math.sin(stormState.moveYaw);
+  for (let i = 0; i < stormClouds.length; i++) {
+    const c = stormClouds[i];
+    const osc = Math.sin(nowSec * c.shearSpd + c.phase) * c.shearAmp;
+    const osc2 = Math.cos(nowSec * c.shearSpd * 0.67 + c.phase * 1.3) * (c.shearAmp * 0.42);
+    c.lx = c.baseLx + osc * c.shearCos - osc2 * c.shearSin;
+    c.lz = c.baseLz + osc * c.shearSin + osc2 * c.shearCos;
+    c.y = c.baseY + Math.sin(nowSec * 0.36 + c.phase) * c.bobAmp;
+    c.wx = stormState.centerX + c.lx * cY + c.lz * sY;
+    c.wz = stormState.centerZ - c.lx * sY + c.lz * cY;
+  }
+
+  // Always-active flickering animated internal lightning cells inside the storm clouds!
+  for (let fi = 0; fi < stormState.internalFlashes.length; fi++) {
+    const cell = stormState.internalFlashes[fi];
+    cell.timer -= dt;
+    if (cell.timer <= 0) {
+      // Trigger a quick flickering internal burst at a new random pocket inside the storm!
+      cell.lx = lerp(-310, 310, Math.random());
+      cell.lz = lerp(-45, 35, Math.random());
+      cell.ly = 85 + Math.random() * 65;
+      cell.intensity = 0.55 + Math.random() * 0.65;
+      cell.timer = 0.38 + Math.random() * 1.45;
+    } else {
+      // Organic high-frequency micro-flicker decay simulating rapid intra-cloud arcs
+      const flick = (Math.sin(nowSec * (46.0 + fi * 13.0)) > 0.15) ? 1.0 : 0.42;
+      cell.intensity = Math.max(0.0, cell.intensity - dt * (2.6 + fi * 0.35)) * (0.72 + 0.28 * flick);
+    }
+    const [fx, fz] = stormLocalToWorld(cell.lx, cell.lz);
+    cell.wx = fx;
+    cell.wz = fz;
+  }
+
+  // Occasional big cloud-to-ground lightning strike
+  if (stormState.fade > 0.35) {
+    stormState.nextStrike -= dt;
+    if (stormState.nextStrike <= 0) {
+      triggerStormLightning(lx, ly, lz);
+      stormState.nextStrike = 4.2 + Math.random() * 5.8;
+    }
+  }
+
+  stormState.age += dt;
+  const age = stormState.age;
+  if (age < 0.28) {
+    const f1 = Math.exp(-age * 16.0);
+    const f2 = (age > 0.08 && age < 0.16) ? Math.sin(((age - 0.08) / 0.08) * Math.PI) * 0.95 : 0.0;
+    const f3 = (age > 0.18 && age < 0.25) ? Math.sin(((age - 0.18) / 0.07) * Math.PI) * 0.65 : 0.0;
+    stormState.flash = clamp(Math.max(f1, f2, f3), 0, 1) * stormState.fade;
+    stormState.afterimage = stormState.fade;
+  } else if (age < stormState.maxAge) {
+    stormState.flash = lerp(stormState.flash, 0.0, 1.0 - Math.exp(-dt * 16.0));
+    const u = (age - 0.28) / (stormState.maxAge - 0.28);
+    stormState.afterimage = Math.pow(1.0 - clamp(u, 0, 1), 2.1) * stormState.fade;
+  } else {
+    stormState.flash = 0.0;
+    stormState.afterimage = 0.0;
+  }
+
+  const flEl = document.getElementById('lightningFlash');
+  if (flEl) {
+    const dist = Math.hypot(stormState.strikeX - lx, stormState.strikeZ - lz);
+    const prox = clamp(1.15 - dist / 760.0, 0.25, 1.0);
+    const coreOp = stormState.flash * 0.82 * prox;
+    const aftOp = stormState.afterimage * 0.14 * prox;
+    const op = clamp(Math.max(coreOp, aftOp), 0, 0.88);
+    flEl.style.opacity = op > 0.005 ? op.toFixed(3) : '0';
+  }
+}
+
+function renderStormFront(camX, camZ, vpClouds) {
+  if (stormState.fade <= 0.01) return;
+  const stormFogEnd = Math.max(1080.0, activeFogEnd + 500.0);
+  for (let i = 0; i < 16; i++) _f32VP[i] = vpClouds[i];
+  gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
+  gl.uniform1f(loc.uReceiveShadow, 0.0);
+  gl.uniform1f(loc.uIndoorLightOn, 0.0);
+  gl.uniform1f(loc.uSnowMode, 9.0);
+  gl.uniform1f(loc.uFogStart, stormFogEnd * 0.60);
+  gl.uniform1f(loc.uFogEnd, stormFogEnd);
+
+  const fl = stormState.flash;
+  const aft = stormState.afterimage;
+  const fade = stormState.fade;
+  const tm = getCurrentTimeState();
+  const dayLuma = clamp(0.48 + (tm.ambCol[0] + tm.ambCol[1] + tm.ambCol[2]) * 0.42, 0.48, 1.12);
+  const mStorm = mat4Mul(mat4T(stormState.centerX, 0, stormState.centerZ), mat4RY(stormState.moveYaw));
+
+  // Average subtle internal flicker on the continuous spine wall
+  let avgInt = 0.0;
+  for (let fi = 0; fi < stormState.internalFlashes.length; fi++) avgInt += stormState.internalFlashes[fi].intensity;
+  avgInt = clamp(avgInt * 0.22, 0, 0.65);
+
+  if (stormFrontWallBuf) {
+    gl.uniform1f(loc.uCarGloss, 0.86 * fade);
+    const wGlow = (fl * 0.55 + aft * 0.14 + avgInt * 0.42);
+    drawBuf(stormFrontWallBuf, mStorm, wGlow * 0.62, wGlow * 0.78, wGlow * 1.28, dayLuma, dayLuma, dayLuma * 1.04);
+  }
+
+  // Back-to-front sorted multi-transparency, differentially-moving intersecting cloud layers!
+  const vis = [];
+  for (let i = 0; i < stormClouds.length; i++) {
+    const c = stormClouds[i];
+    const dx = c.wx - camX, dz = c.wz - camZ;
+    const d2 = dx*dx + dz*dz;
+    if (d2 > 1320 * 1320) continue;
+    if (!inViewFrustum(dx, dz, d2, c.sx * 1.9)) continue;
+    vis.push({ c, d2 });
+  }
+  vis.sort((a, b) => b.d2 - a.d2);
+
+  for (let i = 0; i < vis.length; i++) {
+    const c = vis[i].c;
+    // Combine cloud-to-ground strike illumination + ALWAYS-ACTIVE flickering internal lightning cells!
+    let emR = 0.0, emG = 0.0, emB = 0.0;
+    if (fl > 0.01 || aft > 0.02) {
+      const sd = Math.hypot(c.wx - stormState.strikeX, c.wz - stormState.strikeZ);
+      const sProx = clamp(1.0 - sd / 290.0, 0, 1);
+      const glow = (fl * 1.52 + aft * 0.34) * sProx * sProx;
+      emR += glow * 0.72;
+      emG += glow * 0.88;
+      emB += glow * 1.42;
+    }
+    for (let fi = 0; fi < stormState.internalFlashes.length; fi++) {
+      const cell = stormState.internalFlashes[fi];
+      if (cell.intensity <= 0.02) continue;
+      const cd = Math.hypot(c.wx - cell.wx, c.wz - cell.wz);
+      if (cd < 165.0) {
+        const cProx = 1.0 - cd / 165.0;
+        const ig = cell.intensity * cProx * cProx * 1.15;
+        emR += ig * 0.58;
+        emG += ig * 0.76;
+        emB += ig * 1.38;
+      }
+    }
+    gl.uniform1f(loc.uCarGloss, clamp(c.opacity * fade, 0.02, 0.94));
+    const m = mat4Mul(
+      mat4T(c.wx, c.y, c.wz),
+      mat4Mul(mat4RY(stormState.moveYaw + c.yaw), [c.sx * 1.12,0,0,0, 0,c.sy * 1.08,0,0, 0,0,c.sz * 1.12,0, 0,0,0,1])
+    );
+    const buf = stormCloudBufs[c.meshIdx] || cloudBufs[0];
+    drawBuf(buf, m, emR, emG, emB, c.tint[0] * dayLuma, c.tint[1] * dayLuma, c.tint[2] * dayLuma);
+  }
+  gl.uniform1f(loc.uCarGloss, 0.0);
+  gl.uniform1f(loc.uSnowMode, 0.0);
+  gl.uniform1f(loc.uReceiveShadow, 1.0);
+  gl.uniform1f(loc.uIndoorLightOn, getIndoorLightStrength());
+  gl.uniform1f(loc.uFogStart, activeFogStart);
+  gl.uniform1f(loc.uFogEnd, activeFogEnd);
+}
+
+function renderStormLightning(vpClouds) {
+  if (stormState.fade <= 0.01) return;
+  const fl = stormState.flash;
+  const aft = stormState.afterimage;
+  const hasBolt = stormState.boltBuf && (fl > 0.005 || aft > 0.008);
+
+  for (let i = 0; i < 16; i++) _f32VP[i] = vpClouds[i];
+  gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
+  gl.uniform1f(loc.uReceiveShadow, 0.0);
+  gl.uniform1f(loc.uIndoorLightOn, 0.0);
+  gl.uniform1f(loc.uFogStart, 720.0);
+  gl.uniform1f(loc.uFogEnd, 1320.0);
+
+  // 0. Translucent wind-slanted rain & hail curtains moving seamlessly with the storm front!
+  if (stormRainBuf) {
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    const mStorm = mat4Mul(mat4T(stormState.centerX, 0, stormState.centerZ), mat4RY(stormState.moveYaw));
+    const rGlow = fl * 0.55 + aft * 0.14;
+    drawBuf(stormRainBuf, mStorm, rGlow * 0.65, rGlow * 0.78, rGlow * 1.15, 1.0, 1.0, 1.0);
+  }
+
+  gl.uniform1f(loc.uFogStart, 950.0);
+  gl.uniform1f(loc.uFogEnd, 1450.0);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+
+  // 1. Always-active subtle flickering intra-cloud electric flash pockets glowing inside the clouds!
+  if (dragonBuf.fire) {
+    for (let fi = 0; fi < stormState.internalFlashes.length; fi++) {
+      const cell = stormState.internalFlashes[fi];
+      if (cell.intensity <= 0.08) continue;
+      const sc = 14.0 + cell.intensity * 26.0;
+      const g = cell.intensity * 0.85 * stormState.fade;
+      drawBuf(
+        dragonBuf.fire,
+        mat4Mul(mat4T(cell.wx, cell.ly, cell.wz), mat4S(sc)),
+        g * 0.55, g * 0.75, g * 1.35, 0.75, 0.88, 1.0
+      );
+    }
+  }
+
+  if (hasBolt) {
+    // 2. Blinding white-blue cloud-to-ground bolt core + cooling cyan-violet fading plasma afterimage
+    if (fl > 0.02) {
+      drawBuf(stormState.boltBuf, IDENT, 3.2 * fl, 3.5 * fl, 4.2 * fl, 1.0, 1.0, 1.0);
+    }
+    if (aft > 0.01) {
+      const emR = aft * lerp(0.55, 1.45, aft);
+      const emG = aft * lerp(0.30, 1.65, aft * aft);
+      const emB = aft * lerp(1.15, 2.30, aft);
+      drawBuf(stormState.boltBuf, IDENT, emR, emG, emB, 0.85, 0.80, 1.0);
+    }
+    if (dragonBuf.fire) {
+      const gScale = 6.5 + fl * 14.0 + aft * 4.0;
+      const gInt = fl * 2.4 + aft * 0.55;
+      drawBuf(
+        dragonBuf.fire,
+        mat4Mul(mat4T(stormState.strikeX, stormState.strikeY + 1.2, stormState.strikeZ), mat4S(gScale)),
+        gInt * 0.85, gInt * 0.95, gInt * 1.45, 0.85, 0.92, 1.0
+      );
+      const cScale = 18.0 + fl * 28.0;
+      drawBuf(
+        dragonBuf.fire,
+        mat4Mul(mat4T(stormState.strikeX, stormState.cloudY, stormState.strikeZ), mat4S(cScale)),
+        gInt * 0.65, gInt * 0.80, gInt * 1.35, 0.78, 0.88, 1.0
+      );
+    }
+  }
+
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.uniform1f(loc.uReceiveShadow, 1.0);
   gl.uniform1f(loc.uIndoorLightOn, getIndoorLightStrength());
   gl.uniform1f(loc.uFogStart, activeFogStart);
@@ -10091,6 +11388,8 @@ function frame(now) {
 
   updateClouds(dt);
   updateDragons(dt, now * 0.001);
+  updateStormFront(dt, now * 0.001);
+  updateAmbientAudio(dt);
   updateDeers(dt);
   updatePets(dt);
   if (started) {
@@ -10256,15 +11555,16 @@ function frame(now) {
   const camNear = mode === 'drive' ? 0.42 : 0.28;
   const worldFar = Math.max(activeFogEnd + 45.0, 260.0);
   const vp = mat4Mul(mat4Persp(fov, asp, camNear, worldFar), viewMat);
-  const vpClouds = mat4Mul(mat4Persp(fov, asp, camNear, Math.max(980.0, activeFogEnd + 240.0)), viewMat);
+  const vpClouds = mat4Mul(mat4Persp(fov, asp, camNear, Math.max(1350.0, activeFogEnd + 420.0)), viewMat);
   for (let i = 0; i < 16; i++) _f32VP[i] = vp[i];
   gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
   gl.uniformMatrix4fv(loc.uLightVP, false, _f32LVP);
   const sl = Math.hypot(...tm.sunDir);
   gl.uniform3f(loc.uSunDir, tm.sunDir[0]/sl, tm.sunDir[1]/sl, tm.sunDir[2]/sl);
-  gl.uniform3f(loc.uSunCol, tm.sunCol[0], tm.sunCol[1], tm.sunCol[2]);
-  gl.uniform3f(loc.uAmbCol, tm.ambCol[0], tm.ambCol[1], tm.ambCol[2]);
-  gl.uniform3f(loc.uFogCol, tm.fog[0], tm.fog[1], tm.fog[2]);
+  const lFl = stormState.flash;
+  gl.uniform3f(loc.uSunCol, tm.sunCol[0] + lFl * 0.95, tm.sunCol[1] + lFl * 1.05, tm.sunCol[2] + lFl * 1.35);
+  gl.uniform3f(loc.uAmbCol, tm.ambCol[0] + lFl * 0.72, tm.ambCol[1] + lFl * 0.80, tm.ambCol[2] + lFl * 1.05);
+  gl.uniform3f(loc.uFogCol, clamp(tm.fog[0] + lFl * 0.45, 0, 1), clamp(tm.fog[1] + lFl * 0.50, 0, 1), clamp(tm.fog[2] + lFl * 0.65, 0, 1));
   gl.uniform3f(loc.uCamPos, eye[0], eye[1], eye[2]);
   gl.uniform1f(loc.uFogStart, activeFogStart);
   gl.uniform1f(loc.uFogEnd, activeFogEnd);
@@ -10322,9 +11622,6 @@ function frame(now) {
   gl.depthMask(true);
   const cullDist = activeFogEnd + 16.0;
   renderOpaqueScene(eye[0], eye[2], cullDist);
-  renderClouds(eye[0], eye[2], vpClouds);
-  for (let i = 0; i < 16; i++) _f32VP[i] = vp[i];
-  gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
 
   // PASS 1.5: REALISTIC REFLECTING MIRRORS
   if (Math.hypot(eye[0] - 7.5, eye[2] - (-10.5)) < 42.0) {
@@ -10362,6 +11659,13 @@ function frame(now) {
   if (showHouseExt) renderFlutedGlassDoors(eye, vp, tm);
   if (showInterior) renderVaporFireplace(eye, timeSec);
   renderDragonFire();
+  // Volumetric semi-transparent fluffy clouds & supercell storm front (blended smoothly with depthMask off!)
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  renderStormFront(eye[0], eye[2], vpClouds);
+  renderClouds(eye[0], eye[2], vpClouds);
+  renderStormLightning(vpClouds);
+  for (let i = 0; i < 16; i++) _f32VP[i] = vp[i];
+  gl.uniformMatrix4fv(loc.uVP, false, _f32VP);
   renderSnowfall(eye, vp, timeSec, tm);
   gl.depthMask(true);
 
