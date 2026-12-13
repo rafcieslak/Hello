@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v45 — Interaktywna Gra 3D (Kinowy Start 360° + Słup Ognia, Zawracanie na Granicy, Burza)</title>
+<title>Radziejewo 3D v46 — Interaktywna Gra 3D (Menedżer Paneli, Sterowanie Burzą, Szybki Start 360°, Smok)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -180,7 +180,7 @@
   #timeBar {
     position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 30;
     padding: 5px 10px 4px; display: flex; flex-direction: column; gap: 3px;
-    min-width: 344px; max-width: calc(100vw - 295px);
+    min-width: 300px; max-width: calc(100vw - 330px);
     transition: min-width 0.16s ease, padding 0.16s ease;
   }
   #timeBar.collapsed {
@@ -394,8 +394,8 @@
   /* Dragon Flight Telemetry HUD */
   #dragonHud {
     position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
-    padding: 8px 16px; display: none; align-items: center; gap: 14px;
-    min-width: 310px; border-color: rgba(16, 185, 129, 0.45);
+    padding: 7px 13px; display: none; align-items: center; gap: 11px;
+    min-width: 276px; max-width: calc(100vw - 340px); border-color: rgba(16, 185, 129, 0.45);
     background: rgba(15, 23, 42, 0.90);
   }
   .drg-stat { text-align: center; min-width: 56px; }
@@ -428,6 +428,33 @@
     transition: background 0.15s, border-color 0.15s, transform 0.12s;
   }
   #btnToggleHud:hover { background: rgba(30, 41, 59, 0.94); border-color: rgba(56, 189, 248, 0.65); transform: translateY(-1px); }
+  #panelManager {
+    display: none; position: fixed; bottom: 54px; left: 14px; z-index: 45;
+    width: 248px; padding: 10px 12px; border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+    font-size: 11px; pointer-events: auto;
+  }
+  #panelManager.open { display: block; }
+  .pm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; font-weight: 800; font-size: 11.5px; color: #7dd3fc; }
+  .pm-close { background: none; border: none; color: #94a3b8; font-size: 13px; cursor: pointer; padding: 0 4px; }
+  .pm-close:hover { color: #fff; }
+  .pm-quick { display: flex; gap: 6px; margin-bottom: 8px; }
+  .pm-qbtn {
+    flex: 1; padding: 4px 6px; border-radius: 7px; border: 1px solid rgba(148,163,184,0.3);
+    background: rgba(30,41,59,0.8); color: #e2e8f0; font-size: 10px; font-weight: 800; cursor: pointer;
+  }
+  .pm-qbtn:hover { background: rgba(56,189,248,0.22); border-color: rgba(56,189,248,0.55); color: #fff; }
+  .pm-sec { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #94a3b8; margin: 8px 0 4px; }
+  .pm-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 0; cursor: pointer; }
+  .pm-row label { display: flex; align-items: center; gap: 7px; cursor: pointer; font-weight: 600; color: #e2e8f0; flex: 1; }
+  .pm-row input[type="checkbox"] { accent-color: #38bdf8; width: 14px; height: 14px; cursor: pointer; }
+  .pm-slider-wrap { margin-top: 4px; }
+  .pm-slider-top { display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; color: #cbd5e1; margin-bottom: 2px; }
+  .pm-slider-top span:last-child { color: #38bdf8; font-variant-numeric: tabular-nums; }
+  .pm-slider-wrap input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; height: 4px; }
 
   /* Dual Dragon Flight Joysticks (Left = Throttle + Roll, Right = Head Pitch + Yaw) */
   #dragonSticks {
@@ -530,11 +557,37 @@
 <canvas id="glcanvas"></canvas>
 <div id="lightningFlash"></div>
 
-<!-- Always-available button to bring back / hide all sliders, map & HUD panels -->
-<button id="btnToggleHud" title="Pokaż / ukryj wszystkie panele, suwaki i mapę (H)">🎛️ Panel i Mapa</button>
+<!-- Always-available Master Control Button & Panel/Storm Manager -->
+<button id="btnToggleHud" title="Menedżer paneli HUD i pogody (H = pokaż/ukryj wszystko)">🎛️ Panele</button>
+<div id="panelManager">
+  <div class="pm-head">
+    <span>🎛️ Menedżer Paneli i Burzy</span>
+    <button class="pm-close" id="btnClosePm" title="Zamknij">✕</button>
+  </div>
+  <div class="pm-quick">
+    <button class="pm-qbtn" id="pmShowAll">Pokaż wszystkie</button>
+    <button class="pm-qbtn" id="pmHideAll">Ukryj wszystkie</button>
+  </div>
+  <div class="pm-sec">Widoczność Paneli</div>
+  <div class="pm-row"><label><input type="checkbox" id="chkTopBar"> ⏱️ Pasek FPS i Pomocy</label></div>
+  <div class="pm-row"><label><input type="checkbox" id="chkTimeBar"> ☀️ Suwaki (Pora / FOV / Śnieg)</label></div>
+  <div class="pm-row"><label><input type="checkbox" id="chkMinimap"> 🗺️ Minimapa</label></div>
+  <div class="pm-row"><label><input type="checkbox" id="chkThrottle"> 🔥 Panel Przepustnicy (Smok)</label></div>
+  <div class="pm-row"><label><input type="checkbox" id="chkSticks" checked> 🕹️ Joysticki Lotu (Smok)</label></div>
+  <div class="pm-sec">⛈️ Front Burzowy</div>
+  <div class="pm-row"><label><input type="checkbox" id="chkStormOn" checked> Burza aktywna (WŁ / WYŁ)</label></div>
+  <div class="pm-slider-wrap">
+    <div class="pm-slider-top"><span>💨 Prędkość chmur</span><span id="lblCloudSpd">1.0×</span></div>
+    <input type="range" id="rngCloudSpd" min="0.2" max="3.0" step="0.1" value="1.0">
+  </div>
+  <div class="pm-slider-wrap">
+    <div class="pm-slider-top"><span>⚡ Intensywność piorunów</span><span id="lblLightInt">100%</span></div>
+    <input type="range" id="rngLightInt" min="0" max="200" step="5" value="100">
+  </div>
+</div>
 
 <!-- Main HUD -->
-<div id="hud" style="display:none;">
+<div id="hud">
   <!-- Minimal Top-Left Bar: FPS Counter + Help Button (opens compact menu) -->
   <div id="topBar" class="panel">
     <div id="fpsPill" title="Liczba klatek na sekundę oraz aktywny zasięg widoczności (auto-mgła celuje w ≥50 FPS)">
@@ -4805,6 +4858,7 @@ let distortCurve = null;
 let windLowGain = null, windLowFlt = null;
 let windHighGain = null, windHighFlt = null;
 let windWhistleGain = null, windWhistleFlt = null;
+let rainGain = null, rainFlt = null;
 let fireRoarGain = null, fireRoarFlt = null;
 let fireHissGain = null, fireHissFlt = null;
 let fireCrackleAccum = 0.0;
@@ -4927,6 +4981,15 @@ function initAudio() {
   wWhistSrc.connect(windWhistleFlt); windWhistleFlt.connect(windWhistleGain); windWhistleGain.connect(masterComp);
   wWhistSrc.start();
 
+  // Subtle, quiet rain-shower patter near storm front rain curtains
+  const rSrc = audioCtx.createBufferSource();
+  rSrc.buffer = noisePinkBuf; rSrc.loop = true;
+  rainFlt = audioCtx.createBiquadFilter();
+  rainFlt.type = 'bandpass'; rainFlt.frequency.value = 1650; rainFlt.Q.value = 0.75;
+  rainGain = audioCtx.createGain(); rainGain.gain.value = 0.0;
+  rSrc.connect(rainFlt); rainFlt.connect(rainGain); rainGain.connect(masterComp);
+  rSrc.start();
+
   // 3. Continuous Dragon Fire-Breath Jet Roar + Blistering Hiss
   const fRoarSrc = audioCtx.createBufferSource();
   fRoarSrc.buffer = noiseBrownBuf; fRoarSrc.loop = true;
@@ -4989,6 +5052,7 @@ function updateAmbientAudio(dt) {
     windLowGain.gain.setTargetAtTime(0, t, 0.08);
     windHighGain.gain.setTargetAtTime(0, t, 0.08);
     windWhistleGain.gain.setTargetAtTime(0, t, 0.08);
+    if (rainGain) rainGain.gain.setTargetAtTime(0, t, 0.08);
     fireRoarGain.gain.setTargetAtTime(0, t, 0.06);
     fireHissGain.gain.setTargetAtTime(0, t, 0.06);
     if (evTireGain) evTireGain.gain.setTargetAtTime(0, t, 0.08);
@@ -5029,21 +5093,28 @@ function updateAmbientAudio(dt) {
   }
   const stormGust = 0.72 + 0.28 * Math.sin(windGustPhase * 1.9 + 0.7) + 0.22 * Math.sin(windGustPhase * 3.8);
 
-  // Layer 1: Warm low-frequency outdoor breeze & heavy storm-front pressure buffeting
-  const lowVol = (0.014 + altNorm * 0.055 + spdNorm * 0.065 + stormProx * stormProx * 0.19 * stormGust) * gust * indoorAtt;
+  // Layer 1: Warm low-frequency outdoor breeze & storm-front pressure buffeting
+  const lowVol = (0.014 + altNorm * 0.055 + spdNorm * 0.065 + stormProx * stormProx * 0.13 * stormGust) * gust * indoorAtt;
   windLowGain.gain.setTargetAtTime(lowVol, t, 0.12);
-  windLowFlt.frequency.setTargetAtTime(160 + altNorm * 240 + spdNorm * 280 + stormProx * 190, t, 0.12);
+  windLowFlt.frequency.setTargetAtTime(160 + altNorm * 240 + spdNorm * 280 + stormProx * 160, t, 0.12);
 
-  // Layer 2: Mid/High rushing airstream that rises in pitch & roars loudly near the storm front
-  const highVol = (0.004 + Math.pow(altNorm, 1.25) * 0.068 + Math.pow(spdNorm, 1.3) * 0.085 + stormProx * 0.145 * stormGust) * gust * indoorAtt;
+  // Layer 2: Mid/High rushing airstream (smoothed & quieter near storm rain)
+  const highVol = (0.004 + Math.pow(altNorm, 1.25) * 0.062 + Math.pow(spdNorm, 1.3) * 0.078 + stormProx * 0.082 * stormGust) * gust * indoorAtt;
   windHighGain.gain.setTargetAtTime(highVol, t, 0.10);
-  windHighFlt.frequency.setTargetAtTime(380 + altNorm * 1150 + spdNorm * 950 + stormProx * 620, t, 0.10);
+  windHighFlt.frequency.setTargetAtTime(380 + altNorm * 1100 + spdNorm * 900 + stormProx * 440, t, 0.10);
 
-  // Layer 3: High-altitude whistling jetstream + howling gale close to storm clouds
+  // Layer 3: High-altitude whistling jetstream + gentle storm gale
   const highAltFactor = clamp((agl - 18.0) / 85.0, 0, 1);
-  const whistleVol = (highAltFactor * 0.032 + Math.max(0, spdNorm - 0.45) * 0.038 + stormProx * stormProx * 0.072 * stormGust) * gust * indoorAtt;
+  const whistleVol = (highAltFactor * 0.030 + Math.max(0, spdNorm - 0.45) * 0.034 + stormProx * stormProx * 0.045 * stormGust) * gust * indoorAtt;
   windWhistleGain.gain.setTargetAtTime(whistleVol, t, 0.14);
-  windWhistleFlt.frequency.setTargetAtTime(920 + altNorm * 1250 + Math.sin(windGustPhase * 1.4) * 210 + spdNorm * 520 + stormProx * 480, t, 0.14);
+  windWhistleFlt.frequency.setTargetAtTime(920 + altNorm * 1250 + Math.sin(windGustPhase * 1.4) * 190 + spdNorm * 520 + stormProx * 380, t, 0.14);
+
+  // Layer 4: Quiet, soft rain shower patter near storm front rain curtains (subtle & pleasant)
+  if (rainGain && rainFlt) {
+    const rainVol = stormProx * stormProx * 0.024 * (0.85 + 0.15 * gust) * indoorAtt;
+    rainGain.gain.setTargetAtTime(rainVol, t, 0.18);
+    rainFlt.frequency.setTargetAtTime(1450 + stormProx * 420, t, 0.18);
+  }
 
   // Car tire/road rolling noise
   if (evTireGain && evTireFilter) {
@@ -5791,30 +5862,121 @@ let started = true;
 let mode = 'walk'; // 'walk' | 'drive' | 'dragon'
 let mountedDragon = null;
 let hudVisible = false;
-function setHudVisible(show) {
-  hudVisible = !!show;
+const panelPrefs = {
+  topBar: false,
+  timeBar: false,
+  minimap: false,
+  throttle: false,
+  sticks: true,
+};
+const stormSettings = {
+  enabled: true,
+  cloudSpeed: 1.0,
+  lightningIntensity: 1.0,
+};
+
+function applyPanelPrefs() {
+  const anyMain = panelPrefs.topBar || panelPrefs.timeBar || panelPrefs.minimap || panelPrefs.throttle;
+  hudVisible = anyMain;
   const hudEl = document.getElementById('hud');
-  if (hudEl) hudEl.style.display = hudVisible ? 'block' : 'none';
-  if (hudVisible) {
-    const tb = document.getElementById('timeBar');
-    if (tb) tb.classList.remove('collapsed');
-    const cBtn = document.getElementById('btnCollapseTime');
-    if (cBtn) cBtn.textContent = '▲';
-    const mw = document.getElementById('minimapWrap');
-    if (mw) mw.classList.remove('collapsed');
-    const mr = document.getElementById('minimapRestore');
-    if (mr) mr.style.display = 'none';
+  if (hudEl) hudEl.style.display = 'block';
+  const xhair = document.getElementById('crosshair');
+  if (xhair) xhair.style.display = anyMain ? '' : 'none';
+
+  const topBar = document.getElementById('topBar');
+  if (topBar) topBar.style.display = panelPrefs.topBar ? 'flex' : 'none';
+  const timeBar = document.getElementById('timeBar');
+  if (timeBar) {
+    timeBar.style.display = panelPrefs.timeBar ? 'flex' : 'none';
+    if (panelPrefs.timeBar) {
+      timeBar.classList.remove('collapsed');
+      const cBtn = document.getElementById('btnCollapseTime');
+      if (cBtn) cBtn.textContent = '▲';
+    }
   }
-  const btn = document.getElementById('btnToggleHud');
-  if (btn) btn.textContent = hudVisible ? '✕ Ukryj HUD' : '🎛️ Panel i Mapa';
+  const topRight = document.getElementById('topRight');
+  if (topRight) {
+    topRight.style.display = panelPrefs.minimap ? 'flex' : 'none';
+    if (panelPrefs.minimap) {
+      const mw = document.getElementById('minimapWrap');
+      if (mw) mw.classList.remove('collapsed');
+      const mr = document.getElementById('minimapRestore');
+      if (mr) mr.style.display = 'none';
+    }
+  }
+  const dHud = document.getElementById('dragonHud');
+  if (dHud) dHud.style.display = (mode === 'dragon' && panelPrefs.throttle) ? 'flex' : 'none';
+  const dSticks = document.getElementById('dragonSticks');
+  if (dSticks) dSticks.classList.toggle('active', mode === 'dragon' && panelPrefs.sticks);
+
+  const syncChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+  syncChk('chkTopBar', panelPrefs.topBar);
+  syncChk('chkTimeBar', panelPrefs.timeBar);
+  syncChk('chkMinimap', panelPrefs.minimap);
+  syncChk('chkThrottle', panelPrefs.throttle);
+  syncChk('chkSticks', panelPrefs.sticks);
 }
+
+function setHudVisible(show) {
+  const v = !!show;
+  panelPrefs.topBar = v;
+  panelPrefs.timeBar = v;
+  panelPrefs.minimap = v;
+  panelPrefs.throttle = v;
+  applyPanelPrefs();
+}
+
+const _panelMgr = document.getElementById('panelManager');
 const _btnToggleHud = document.getElementById('btnToggleHud');
-if (_btnToggleHud) {
+if (_btnToggleHud && _panelMgr) {
   _btnToggleHud.addEventListener('click', (ev) => {
     ev.stopPropagation();
-    setHudVisible(!hudVisible);
+    _panelMgr.classList.toggle('open');
+  });
+  _panelMgr.addEventListener('mousedown', ev => ev.stopPropagation());
+  _panelMgr.addEventListener('click', ev => ev.stopPropagation());
+  document.getElementById('btnClosePm').addEventListener('click', () => _panelMgr.classList.remove('open'));
+  document.getElementById('pmShowAll').addEventListener('click', () => {
+    panelPrefs.topBar = true; panelPrefs.timeBar = true; panelPrefs.minimap = true; panelPrefs.throttle = true; panelPrefs.sticks = true;
+    applyPanelPrefs();
+  });
+  document.getElementById('pmHideAll').addEventListener('click', () => {
+    panelPrefs.topBar = false; panelPrefs.timeBar = false; panelPrefs.minimap = false; panelPrefs.throttle = false; panelPrefs.sticks = false;
+    applyPanelPrefs();
+  });
+  const bindPref = (id, key) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', () => { panelPrefs[key] = el.checked; applyPanelPrefs(); });
+  };
+  bindPref('chkTopBar', 'topBar');
+  bindPref('chkTimeBar', 'timeBar');
+  bindPref('chkMinimap', 'minimap');
+  bindPref('chkThrottle', 'throttle');
+  bindPref('chkSticks', 'sticks');
+
+  const chkStorm = document.getElementById('chkStormOn');
+  if (chkStorm) chkStorm.addEventListener('change', () => {
+    stormSettings.enabled = chkStorm.checked;
+    if (stormSettings.enabled && typeof stormState !== 'undefined' && stormState.fade < 0.05) {
+      spawnRandomDirectionStorm(true);
+    }
+    showToast(stormSettings.enabled ? '⛈️ Front burzowy: WŁĄCZONY' : '☀️ Front burzowy: WYŁĄCZONY');
+  });
+  const rngSpd = document.getElementById('rngCloudSpd');
+  const lblSpd = document.getElementById('lblCloudSpd');
+  if (rngSpd && lblSpd) rngSpd.addEventListener('input', () => {
+    stormSettings.cloudSpeed = parseFloat(rngSpd.value) || 1.0;
+    lblSpd.textContent = stormSettings.cloudSpeed.toFixed(1) + '×';
+  });
+  const rngLgt = document.getElementById('rngLightInt');
+  const lblLgt = document.getElementById('lblLightInt');
+  if (rngLgt && lblLgt) rngLgt.addEventListener('input', () => {
+    const pct = parseInt(rngLgt.value, 10) || 0;
+    stormSettings.lightningIntensity = pct / 100.0;
+    lblLgt.textContent = pct + '%';
   });
 }
+applyPanelPrefs();
 const _drgThrotBar = document.getElementById('drgThrotBar');
 if (_drgThrotBar) {
   _drgThrotBar.addEventListener('mousedown', (ev) => {
@@ -6480,11 +6642,11 @@ function startFirstTakeoffShowcase(dr) {
   dr.lookPitch = -0.22; // dramatic low hero angle looking up at the dragon & fire column!
   dr.orbitDist = 11.8;
   dr.introShot = 0;
-  dr.fireTimer = 2.15;
+  dr.fireTimer = 1.45;
   playFireIgnitionSound(4);
   playDragonRoar(10);
   playWingFlapSound(1.45);
-  showToast('🎬 Kinowy start! Słup ognia + beczka 360° ([ESC] aby przejąć sterowanie)');
+  showToast('🎬 Szybki kinowy start! Ogień + beczka 360° ([ESC] aby pominąć)');
 }
 
 function startVerticalHoverTakeoff(dr) {
@@ -6640,9 +6802,9 @@ function syncModeUI() {
   mb.className = 'badge ' + (isDrg ? 'badge-dragon' : (isD ? 'badge-drive' : 'badge-walk'));
   document.getElementById('carHud').style.display = isD ? 'flex' : 'none';
   const dHud = document.getElementById('dragonHud');
-  if (dHud) dHud.style.display = isDrg ? 'flex' : 'none';
+  if (dHud) dHud.style.display = (isDrg && panelPrefs.throttle) ? 'flex' : 'none';
   const dSticks = document.getElementById('dragonSticks');
-  if (dSticks) dSticks.classList.toggle('active', isDrg);
+  if (dSticks) dSticks.classList.toggle('active', isDrg && panelPrefs.sticks);
   if (joyZone) joyZone.style.display = isDrg ? 'none' : 'block';
   if (!isDrg) { resetDrgStick('L'); resetDrgStick('R'); }
   document.getElementById('crosshair').style.display = (isD || isDrg) ? 'none' : 'block';
@@ -8228,11 +8390,11 @@ function updateMountedDragon(dr, dt, nowSec) {
   dr.idleEyeDim = lerp(dr.idleEyeDim, 0.0, 1.0 - Math.exp(-dt * 6.0));
   dr.crouchAmt = lerp(dr.crouchAmt, 0.0, 1.0 - Math.exp(-dt * 6.0));
 
-  // ---- STATE 0: DRAMATIC MULTI-ANGLE FIRST-TAKEOFF CINEMATIC (~8.6s: Vertical Fire Column + Full 360° Roll!) ----
+  // ---- STATE 0: SHORT, PUNCHY MULTI-ANGLE CINEMATIC TAKEOFF (~5.2s: Sweeping Fire + Early 360° Barrel Roll!) ----
   if (dr.introFlight) {
     dr.introTimer += dt;
     const t = dr.introTimer;
-    dr.foldMix = lerp(dr.foldMix, 0.0, 1.0 - Math.exp(-dt * 6.5));
+    dr.foldMix = lerp(dr.foldMix, 0.0, 1.0 - Math.exp(-dt * 7.5));
     dr.glideMix = lerp(dr.glideMix, 0.0, 1.0 - Math.exp(-dt * 5.0));
     dr.camMode = 2;
 
@@ -8241,112 +8403,93 @@ function updateMountedDragon(dr, dt, nowSec) {
     let desiredVy = 0.0;
     let desiredRoll = 0.0;
     let desiredHover = 0.0;
-    let desiredAmp = 1.32;
+    let desiredAmp = 1.35;
     let directRoll = false;
     const houseX = 7.5, houseZ = -10.5;
 
-    if (t < 2.2) {
-      // SHOT 1 (0.0 - 2.2s): Low Hero Close-Up -> Fast Pull-Back Orbit + MASSIVE VERTICAL FIRE COLUMN!
-      const u = t / 2.2;
-      desiredHover = 1.0;
-      desiredSpd = lerp(0.0, 4.0, clamp((u - 0.6) / 0.4, 0, 1));
-      desiredVy = lerp(8.2, 5.5, u);
+    if (t < 1.5) {
+      // SHOT 1 (0.0 - 1.5s): Punchy Low Close-Up -> Pull-Back Orbit with Forward-Sweeping Fire Breath (NOT vertical!)
+      const u = t / 1.5;
+      desiredHover = lerp(0.85, 0.1, u);
+      desiredSpd = lerp(3.5, 22.0, u);
+      desiredVy = lerp(9.0, 6.2, u);
       desiredAmp = 1.44;
       desiredYaw = Math.atan2(houseX - dr.x, houseZ - dr.z);
-      // Tilt head straight skyward to blast a huge vertical column of fire!
-      dr.headSteerPitch = lerp(dr.headSteerPitch || 0, -0.82, 1.0 - Math.exp(-dt * 9.0));
-      dr.headSteerYaw = lerp(dr.headSteerYaw || 0, 0.0, 1.0 - Math.exp(-dt * 8.0));
-      dr.fireTimer = Math.max(dr.fireTimer, 0.25);
+      dr.headSteerPitch = lerp(dr.headSteerPitch || 0, -0.18, 1.0 - Math.exp(-dt * 10.0));
+      dr.headSteerYaw = Math.sin(u * Math.PI) * 0.28;
+      dr.fireTimer = Math.max(dr.fireTimer, 0.20);
       dr.jawAmt = lerp(dr.jawAmt, 1.0, 1.0 - Math.exp(-dt * 12.0));
       dr.fireGlow = lerp(dr.fireGlow, 1.0, 1.0 - Math.exp(-dt * 14.0));
-      spawnVerticalFireColumn(dr, dt);
+      spawnDragonFire(dr, dr.fwdSpeed + 8.0, dt * 1.8);
 
-      // Dynamic low-angle close-up sweeping up & zooming out to frame the towering fire pillar!
-      dr.lookYaw = wrapAngle(dr.lookYaw + 1.15 * dt);
-      dr.lookPitch = lerp(dr.lookPitch, lerp(-0.24, 0.16, u), 1.0 - Math.exp(-dt * 4.5));
-      dr.orbitDist = lerp(dr.orbitDist, lerp(11.5, 25.5, u * u), 1.0 - Math.exp(-dt * 4.2));
-    } else if (t < 4.7) {
-      // SHOT 2 (2.2 - 4.7s): Dramatic Angle Cut to High Front-3/4 Zoom-In as Dragon Surges Over the House!
-      const u = (t - 2.2) / 2.5;
+      dr.lookYaw = wrapAngle(dr.lookYaw + 1.35 * dt);
+      dr.lookPitch = lerp(dr.lookPitch, lerp(-0.18, 0.14, u), 1.0 - Math.exp(-dt * 5.5));
+      dr.orbitDist = lerp(dr.orbitDist, lerp(11.5, 20.5, u), 1.0 - Math.exp(-dt * 5.0));
+    } else if (t < 3.6) {
+      // SHOT 2 (1.5 - 3.6s): EARLY FULL 360° BARREL ROLL with Front-to-Side Dynamic Zoom-In Cut!
+      const u = (t - 1.5) / 2.1;
       if (dr.introShot < 1) {
         dr.introShot = 1;
-        dr.lookYaw = Math.PI * 0.72; // cut to dramatic front-quarter angle looking back at the dragon!
-        dr.lookPitch = 0.40;
-        dr.orbitDist = 27.0;
+        dr.lookYaw = Math.PI * 0.68;
+        dr.lookPitch = 0.26;
+        dr.orbitDist = 23.0;
         playWingFlapSound(1.42);
       }
-      desiredHover = lerp(0.8, 0.0, clamp(u * 2.2, 0, 1));
-      desiredSpd = lerp(8.0, 30.0, u);
-      desiredVy = clamp((36.0 - dr.y) * 0.95, 2.5, 9.5);
-      desiredYaw = Math.atan2(houseX - dr.x, houseZ - dr.z);
-      const yawErr = wrapAngle(desiredYaw - dr.yaw);
-      desiredRoll = clamp(-yawErr * 0.85, -0.55, 0.55);
-      desiredAmp = lerp(1.15, 1.46, u);
-      dr.headSteerPitch = lerp(dr.headSteerPitch || 0, 0.0, 1.0 - Math.exp(-dt * 7.0));
+      const rollEase = u * u * (3.0 - 2.0 * u);
+      desiredRoll = rollEase * Math.PI * 2.0; // full 360° barrel roll right over the house!
+      directRoll = true;
+      desiredSpd = lerp(24.0, 29.0, u);
+      desiredVy = clamp((34.0 - dr.y) * 0.9, 1.5, 8.0);
+      desiredYaw = wrapAngle(dr.yaw + 0.55 * dt);
+      desiredAmp = 1.32;
+      dr.headSteerPitch = lerp(dr.headSteerPitch || 0, 0.0, 1.0 - Math.exp(-dt * 8.0));
+      dr.headSteerYaw = lerp(dr.headSteerYaw || 0, 0.0, 1.0 - Math.exp(-dt * 8.0));
 
-      // Sweeping zoom-in while rotating from front-3/4 to dramatic side profile!
-      dr.lookYaw = wrapAngle(dr.lookYaw - 0.85 * dt);
-      dr.lookPitch = lerp(dr.lookPitch, lerp(0.40, 0.06, u), 1.0 - Math.exp(-dt * 3.5));
-      dr.orbitDist = lerp(dr.orbitDist, lerp(26.5, 13.8, u), 1.0 - Math.exp(-dt * 3.8));
-    } else if (t < 7.4) {
-      // SHOT 3 (4.7 - 7.4s): FULL 360° BARREL ROLL + Close-Up Side-to-Rear Tracking Orbit Over House & Lake!
-      const u = (t - 4.7) / 2.7;
+      dr.lookYaw = wrapAngle(dr.lookYaw - 1.15 * dt);
+      dr.lookPitch = lerp(dr.lookPitch, lerp(0.26, 0.08, u), 1.0 - Math.exp(-dt * 4.2));
+      dr.orbitDist = lerp(dr.orbitDist, lerp(22.5, 13.5, u), 1.0 - Math.exp(-dt * 4.5));
+    } else if (t < 5.2) {
+      // SHOT 3 (3.6 - 5.2s): Quick Sweeping Rear-Quarter Pullout -> Seamless Player Control Handoff!
+      const u = (t - 3.6) / 1.6;
       if (dr.introShot < 2) {
         dr.introShot = 2;
-        dr.lookYaw = -0.95; // crisp cut to tight side-rear hero tracking shot for the 360° roll!
-        dr.lookPitch = 0.10;
-        dr.orbitDist = 13.5;
-        playDragonRoar(12);
+        dr.lookYaw = -0.75;
+        dr.lookPitch = 0.20;
+        dr.orbitDist = 14.0;
       }
-      // Smooth S-curve full 360° roll (0 -> 2π radians!)
-      const rollEase = u * u * (3.0 - 2.0 * u);
-      desiredRoll = rollEase * Math.PI * 2.0;
-      directRoll = true;
-      desiredSpd = 28.0 - Math.sin(u * Math.PI) * 3.0;
-      desiredVy = Math.sin(u * Math.PI * 2.0) * 3.2;
-      desiredYaw = wrapAngle(dr.yaw + 0.58 * dt); // graceful sweeping arc over the house & lake
-      desiredAmp = 1.24;
-
-      // Dynamic camera sweeps around behind the dragon while pulsing zoom out!
-      dr.lookYaw = wrapAngle(dr.lookYaw + 0.62 * dt);
-      dr.lookPitch = lerp(dr.lookPitch, 0.24 - Math.sin(u * Math.PI) * 0.14, 1.0 - Math.exp(-dt * 3.5));
-      dr.orbitDist = lerp(dr.orbitDist, lerp(13.2, 20.5, u), 1.0 - Math.exp(-dt * 3.2));
-    } else if (t < 8.6) {
-      // SHOT 4 (7.4 - 8.6s): Smooth Level-Out & Glide Into Player Chase View
-      const u = (t - 7.4) / 1.2;
-      desiredSpd = lerp(26.0, 19.0, u);
+      desiredSpd = lerp(28.0, 19.5, u);
       desiredVy = clamp((30.0 - dr.y) * 0.7, -3.0, 3.0);
       desiredRoll = 0.0;
-      desiredAmp = 1.0;
-      dr.lookYaw = lerp(wrapAngle(dr.lookYaw), 0.0, 1.0 - Math.exp(-dt * 5.0));
-      dr.lookPitch = lerp(dr.lookPitch, 0.22, 1.0 - Math.exp(-dt * 5.0));
-      dr.orbitDist = lerp(dr.orbitDist, 16.5, 1.0 - Math.exp(-dt * 4.5));
+      desiredAmp = 1.05;
+      dr.lookYaw = lerp(wrapAngle(dr.lookYaw), 0.0, 1.0 - Math.exp(-dt * 4.8));
+      dr.lookPitch = lerp(dr.lookPitch, 0.22, 1.0 - Math.exp(-dt * 4.8));
+      dr.orbitDist = lerp(dr.orbitDist, 16.5, 1.0 - Math.exp(-dt * 4.2));
     } else {
       dr.introFlight = false;
       dr.camMode = 0;
       dr.lookYaw = 0.0;
       dr.lookPitch = 0.22;
       dr.roll = 0.0;
-      dr.targetSpeed = 19.0;
+      dr.targetSpeed = 19.5;
       dr.manualRoll = 0.0;
       showToast('🪽 Przejmujesz stery! Użyj 2 joysticków lub klawiatury ([W/S] ciąg, [A/D] skręt, [Q/.] roll)');
     }
 
     const yawDiff = wrapAngle(desiredYaw - dr.yaw);
-    dr.yaw = wrapAngle(dr.yaw + clamp(yawDiff, -2.0, 2.0) * dt * 2.2);
-    dr.fwdSpeed = lerp(dr.fwdSpeed, desiredSpd, 1.0 - Math.exp(-dt * 3.2));
+    dr.yaw = wrapAngle(dr.yaw + clamp(yawDiff, -2.2, 2.2) * dt * 2.4);
+    dr.fwdSpeed = lerp(dr.fwdSpeed, desiredSpd, 1.0 - Math.exp(-dt * 3.6));
     dr.targetSpeed = dr.fwdSpeed;
-    dr.hoverMix = lerp(dr.hoverMix, desiredHover, 1.0 - Math.exp(-dt * 3.8));
-    dr.flapAmp = lerp(dr.flapAmp, desiredAmp, 1.0 - Math.exp(-dt * 4.0));
+    dr.hoverMix = lerp(dr.hoverMix, desiredHover, 1.0 - Math.exp(-dt * 4.2));
+    dr.flapAmp = lerp(dr.flapAmp, desiredAmp, 1.0 - Math.exp(-dt * 4.2));
     if (directRoll) {
       dr.roll = desiredRoll;
     } else {
-      dr.roll = lerp(wrapAngle(dr.roll), desiredRoll, 1.0 - Math.exp(-dt * 4.5));
+      dr.roll = lerp(wrapAngle(dr.roll), desiredRoll, 1.0 - Math.exp(-dt * 5.0));
     }
 
-    const beatRate = 3.65 * (0.95 + dr.flapAmp * 0.28 + dr.hoverMix * 0.18);
+    const beatRate = 3.75 * (0.95 + dr.flapAmp * 0.28 + dr.hoverMix * 0.18);
     dr.flapPhase += beatRate * dt;
-    dr.tailPhase += (4.0 + dr.hoverMix * 0.9) * dt;
+    dr.tailPhase += (4.2 + dr.hoverMix * 0.9) * dt;
     const p = dr.flapPhase;
     const beat = Math.sin(p) + 0.18 * Math.sin(2.0 * p);
     const dBeat = Math.cos(p) + 0.36 * Math.cos(2.0 * p);
@@ -8358,7 +8501,7 @@ function updateMountedDragon(dr, dt, nowSec) {
     const upstroke = Math.max(0.0, dBeat);
     dr.wingLiftPulse = lerp(dr.wingLiftPulse, clamp(downstroke * dr.flapAmp * 0.72, 0, 1), 1.0 - Math.exp(-dt * 12.0));
 
-    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * 3.2));
+    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * 3.5));
     dr.vy += (downstroke - upstroke) * 5.2 * dr.flapAmp * dt;
     dr.x = clamp(dr.x + Math.sin(dr.yaw) * dr.fwdSpeed * dt, -620, 620);
     dr.z = clamp(dr.z + Math.cos(dr.yaw) * dr.fwdSpeed * dt, -600, 480);
@@ -8368,7 +8511,7 @@ function updateMountedDragon(dr, dt, nowSec) {
     dr.heaveY = -beat * heaveAmp;
     dr.pitchBob = Math.cos(p) * lerp(0.055, 0.09, dr.hoverMix) * dr.flapAmp;
     const flightPitch = clamp(-Math.atan2(dr.vy, Math.max(8.0, dr.fwdSpeed)), -0.45, 0.45);
-    dr.pitch = lerp(dr.pitch, lerp(flightPitch, -0.44, dr.hoverMix), 1.0 - Math.exp(-dt * 4.2));
+    dr.pitch = lerp(dr.pitch, lerp(flightPitch, -0.34, dr.hoverMix), 1.0 - Math.exp(-dt * 4.5));
   }
   // ---- STATE 1: GROUNDED (Perched / Walking on Terrain with Legs Planted!) ----
   else if (dr.flightState === 'ground') {
@@ -9647,8 +9790,9 @@ const clouds = [];
 function updateClouds(dt) {
   for (let i = 0; i < clouds.length; i++) {
     const c = clouds[i];
-    c.x += c.speed * 0.88 * dt;
-    c.z += c.speed * 0.44 * dt;
+    const cSpd = stormSettings.cloudSpeed || 1.0;
+    c.x += c.speed * 0.88 * cSpd * dt;
+    c.z += c.speed * 0.44 * cSpd * dt;
     if (c.x > 860) c.x -= 1720;
     if (c.z > 860) c.z -= 1720;
   }
@@ -10129,6 +10273,15 @@ function updateStormFront(dt, nowSec) {
   const ly = (mode === 'dragon' && mountedDragon) ? mountedDragon.y : (mode === 'drive' ? car.y : player.y);
   const lz = (mode === 'dragon' && mountedDragon) ? mountedDragon.z : (mode === 'drive' ? car.z : player.z);
 
+  if (!stormSettings.enabled) {
+    stormState.fade = lerp(stormState.fade, 0.0, 1.0 - Math.exp(-dt * 2.8));
+    stormState.flash = lerp(stormState.flash, 0.0, 1.0 - Math.exp(-dt * 12.0));
+    stormState.afterimage = lerp(stormState.afterimage, 0.0, 1.0 - Math.exp(-dt * 6.0));
+    const flElOff = document.getElementById('lightningFlash');
+    if (flElOff) flElOff.style.opacity = '0';
+    return;
+  }
+
   if (stormState.phase === 'waiting') {
     stormState.fade = lerp(stormState.fade, 0.0, 1.0 - Math.exp(-dt * 2.5));
     stormState.flash = 0.0;
@@ -10142,8 +10295,9 @@ function updateStormFront(dt, nowSec) {
     return;
   }
 
-  // Advance storm front steadily across the terrain from spawn edge (-560) to opposite edge (+560)
-  stormState.travelPos += stormState.travelSpeed * dt;
+  // Advance storm front steadily across the terrain scaled by user Cloud Speed setting!
+  const spdMult = stormSettings.cloudSpeed || 1.0;
+  stormState.travelPos += stormState.travelSpeed * spdMult * dt;
   stormState.centerX = Math.sin(stormState.moveYaw) * stormState.travelPos;
   stormState.centerZ = Math.cos(stormState.moveYaw) * stormState.travelPos;
 
@@ -10163,8 +10317,8 @@ function updateStormFront(dt, nowSec) {
   const cY = Math.cos(stormState.moveYaw), sY = Math.sin(stormState.moveYaw);
   for (let i = 0; i < stormClouds.length; i++) {
     const c = stormClouds[i];
-    const osc = Math.sin(nowSec * c.shearSpd + c.phase) * c.shearAmp;
-    const osc2 = Math.cos(nowSec * c.shearSpd * 0.67 + c.phase * 1.3) * (c.shearAmp * 0.42);
+    const osc = Math.sin(nowSec * c.shearSpd * spdMult + c.phase) * c.shearAmp;
+    const osc2 = Math.cos(nowSec * c.shearSpd * spdMult * 0.67 + c.phase * 1.3) * (c.shearAmp * 0.42);
     c.lx = c.baseLx + osc * c.shearCos - osc2 * c.shearSin;
     c.lz = c.baseLz + osc * c.shearSin + osc2 * c.shearCos;
     c.y = c.baseY + Math.sin(nowSec * 0.36 + c.phase) * c.bobAmp;
@@ -10172,19 +10326,19 @@ function updateStormFront(dt, nowSec) {
     c.wz = stormState.centerZ - c.lx * sY + c.lz * cY;
   }
 
-  // Always-active flickering animated internal lightning cells inside the storm clouds!
+  // Always-active flickering animated internal lightning cells scaled by user Lightning Intensity!
+  const lInt = stormSettings.lightningIntensity;
   for (let fi = 0; fi < stormState.internalFlashes.length; fi++) {
     const cell = stormState.internalFlashes[fi];
-    cell.timer -= dt;
+    if (lInt <= 0.01) { cell.intensity = 0.0; continue; }
+    cell.timer -= dt * (0.55 + lInt * 0.65);
     if (cell.timer <= 0) {
-      // Trigger a quick flickering internal burst at a new random pocket inside the storm!
       cell.lx = lerp(-310, 310, Math.random());
       cell.lz = lerp(-45, 35, Math.random());
       cell.ly = 85 + Math.random() * 65;
-      cell.intensity = 0.55 + Math.random() * 0.65;
+      cell.intensity = (0.55 + Math.random() * 0.65) * lInt;
       cell.timer = 0.38 + Math.random() * 1.45;
     } else {
-      // Organic high-frequency micro-flicker decay simulating rapid intra-cloud arcs
       const flick = (Math.sin(nowSec * (46.0 + fi * 13.0)) > 0.15) ? 1.0 : 0.42;
       cell.intensity = Math.max(0.0, cell.intensity - dt * (2.6 + fi * 0.35)) * (0.72 + 0.28 * flick);
     }
@@ -10193,9 +10347,9 @@ function updateStormFront(dt, nowSec) {
     cell.wz = fz;
   }
 
-  // Occasional big cloud-to-ground lightning strike
-  if (stormState.fade > 0.35) {
-    stormState.nextStrike -= dt;
+  // Occasional big cloud-to-ground lightning strike scaled by Lightning Intensity!
+  if (stormState.fade > 0.35 && lInt > 0.02) {
+    stormState.nextStrike -= dt * (0.45 + lInt * 0.70);
     if (stormState.nextStrike <= 0) {
       triggerStormLightning(lx, ly, lz);
       stormState.nextStrike = 4.2 + Math.random() * 5.8;
@@ -10208,7 +10362,7 @@ function updateStormFront(dt, nowSec) {
     const f1 = Math.exp(-age * 16.0);
     const f2 = (age > 0.08 && age < 0.16) ? Math.sin(((age - 0.08) / 0.08) * Math.PI) * 0.95 : 0.0;
     const f3 = (age > 0.18 && age < 0.25) ? Math.sin(((age - 0.18) / 0.07) * Math.PI) * 0.65 : 0.0;
-    stormState.flash = clamp(Math.max(f1, f2, f3), 0, 1) * stormState.fade;
+    stormState.flash = clamp(Math.max(f1, f2, f3) * stormSettings.lightningIntensity, 0, 1.35) * stormState.fade;
     stormState.afterimage = stormState.fade;
   } else if (age < stormState.maxAge) {
     stormState.flash = lerp(stormState.flash, 0.0, 1.0 - Math.exp(-dt * 16.0));
