@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v34 — Interaktywna Gra 3D (Lot na Smoku + Tesla Model X Plaid + Audi A4 Avant B8)</title>
+<title>Radziejewo 3D v36 — Interaktywna Gra 3D (High-Poly Smok, Pionowy Start, Zawis 360°, Ogień + Auta)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -450,7 +450,7 @@
 <canvas id="glcanvas"></canvas>
 
 <!-- Main HUD -->
-<div id="hud">
+<div id="hud" style="display:none;">
   <!-- Minimal Top-Left Bar: FPS Counter + Help Button (opens compact menu) -->
   <div id="topBar" class="panel">
     <div id="fpsPill" title="Liczba klatek na sekundę oraz aktywny zasięg widoczności (auto-mgła celuje w ≥50 FPS)">
@@ -566,6 +566,7 @@
       <div><kbd>Spacja</kbd> start / wzlot • <kbd>Ctrl</kbd>/<kbd>Z</kbd> zniżanie / lądowanie</div>
       <div><kbd>W</kbd><kbd>S</kbd> ciąg/hamuj • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> przyspiesz</div>
       <div><kbd>Mysz</kbd> rozglądanie 360° • <kbd>C</kbd> kamera (Siodło/TPP/Orbita)</div>
+      <div><kbd>Spacja</kbd> pionowy start do zawisu • <kbd>W</kbd>+<kbd>Spacja</kbd> start naprzód • <kbd>V</kbd> zawis (<kbd>A</kbd><kbd>D</kbd>/<kbd>W</kbd><kbd>S</kbd> orientacja, <kbd>Shift</kbd> lot)</div>
       <div><kbd>G</kbd> szybowanie • <kbd>E</kbd> auto-lądowanie • <kbd>X</kbd> ogień • <kbd>F</kbd>/<kbd>R</kbd> zejdź</div>
       <h4>Auta (Tesla X &amp; Audi A4 B8)</h4>
       <div><kbd>W</kbd><kbd>S</kbd> gaz/wstecz • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> Sport/Plaid</div>
@@ -632,6 +633,7 @@
       <div class="lift-bar" title="Siła nośna uderzeń skrzydeł"><div id="drgLiftFill"></div></div>
       <div class="car-tags">
         <span id="tagDrgFlap" class="car-tag">START [SPACJA]</span>
+        <span id="tagDrgHover" class="car-tag">ZAWIS [V]</span>
         <span id="tagDrgGlide" class="car-tag">SZYB. [G]</span>
         <span id="tagDrgLand" class="car-tag">LĄDUJ [E]</span>
         <span id="tagDrgFire" class="car-tag">OGIEŃ [X]</span>
@@ -660,6 +662,7 @@
     <div class="t-row" id="tDragonRow" style="display:none;">
       <button class="t-btn" id="tBtnDrgUp">Wzlot</button>
       <button class="t-btn" id="tBtnDrgDown">Zniżaj</button>
+      <button class="t-btn" id="tBtnDrgHover">Zawis</button>
       <button class="t-btn t-btn-red" id="tBtnDrgFire">Ogień</button>
       <button class="t-btn" id="tBtnDrgCam">Kam.</button>
     </div>
@@ -886,6 +889,7 @@ const fsSrc = `
   uniform float uHeadlightOn;
   uniform vec3 uHeadPos;
   uniform vec3 uHeadFwd;
+  uniform vec4 uDragonFirePos;
   uniform sampler2D uShadowMap;
   uniform float uShadowStrength;
   uniform float uShadowTexel;
@@ -1121,6 +1125,24 @@ const fsSrc = `
         float cone = smoothstep(0.76, 0.96, dot(dir, uHeadFwd));
         float att = 1.0 / (1.0 + 0.012 * d * d);
         lit += vec3(1.0, 0.97, 0.88) * cone * att * 1.4;
+      }
+    }
+
+    // Blinding Orange Dragon Fire Mouth Light Source (illuminates dragon, ground, snow, trees & house!)
+    if (uDragonFirePos.w > 0.01) {
+      vec3 toF = uDragonFirePos.xyz - vWorldPos;
+      float fd2 = dot(toF, toF);
+      float fRad = 52.0;
+      if (fd2 < fRad * fRad) {
+        float fd = sqrt(max(fd2, 0.03));
+        vec3 fdir = toF / fd;
+        float fFade = clamp(1.0 - fd / fRad, 0.0, 1.0);
+        float fAtt = (fFade * fFade) / (1.0 + 0.032 * fd2);
+        float fNdl = max(dot(n, fdir), 0.0);
+        float fDiff = 0.45 + 0.55 * fNdl;
+        vec3 fHalf = normalize(fdir + viewDir);
+        float fSpec = pow(max(dot(n, fHalf), 0.0), 18.0) * 0.72 * fNdl;
+        lit += vec3(1.0, 0.46, 0.06) * (uDragonFirePos.w * 8.5 * fAtt) * (fDiff + fSpec);
       }
     }
 
@@ -1500,6 +1522,7 @@ const loc = {
   uHeadlightOn: gl.getUniformLocation(prog, 'uHeadlightOn'),
   uHeadPos: gl.getUniformLocation(prog, 'uHeadPos'),
   uHeadFwd: gl.getUniformLocation(prog, 'uHeadFwd'),
+  uDragonFirePos: gl.getUniformLocation(prog, 'uDragonFirePos'),
   uShadowMap: gl.getUniformLocation(prog, 'uShadowMap'),
   uShadowStrength: gl.getUniformLocation(prog, 'uShadowStrength'),
   uShadowTexel: gl.getUniformLocation(prog, 'uShadowTexel'),
@@ -3705,6 +3728,361 @@ const audiBuf = (function buildHighDetailAudiA4B8() {
 // Build GPU buffers for Dragons & Deer
 const dragonBuf = {};
 for (const k of Object.keys(WILDLIFE.dragon)) dragonBuf[k] = makeBuf(WILDLIFE.dragon[k]);
+// Build grounded torso buffer (strips baked-in tucked flight legs & claws so only standing/walking legs appear on ground!)
+(function buildDragonGroundedBody() {
+  const b = WILDLIFE.dragon.body;
+  if (!b || !b.pos) { dragonBuf.bodyGrounded = dragonBuf.body; return; }
+  const pos = b.pos, nor = b.nor, col = b.col;
+  const nTris = pos.length / 9;
+  const key = (x, y, z) => `${Math.round(x*1000)},${Math.round(y*1000)},${Math.round(z*1000)}`;
+  const vertToTris = new Map();
+  for (let t = 0; t < nTris; t++) {
+    for (let v = 0; v < 3; v++) {
+      const i = t * 9 + v * 3;
+      const k = key(pos[i], pos[i+1], pos[i+2]);
+      let arr = vertToTris.get(k);
+      if (!arr) { arr = []; vertToTris.set(k, arr); }
+      arr.push(t);
+    }
+  }
+  const visited = new Uint8Array(nTris);
+  const keepTri = new Uint8Array(nTris);
+  for (let t = 0; t < nTris; t++) {
+    if (visited[t]) continue;
+    const q = [t];
+    visited[t] = 1;
+    const tris = [];
+    let minX = 1e9, maxX = -1e9;
+    while (q.length) {
+      const cur = q.pop();
+      tris.push(cur);
+      for (let v = 0; v < 3; v++) {
+        const i = cur * 9 + v * 3;
+        const x = pos[i];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        const k = key(x, pos[i+1], pos[i+2]);
+        const nbs = vertToTris.get(k);
+        for (let ni = 0; ni < nbs.length; ni++) {
+          const nb = nbs[ni];
+          if (!visited[nb]) { visited[nb] = 1; q.push(nb); }
+        }
+      }
+    }
+    // Components crossing X=0 are the main torso + dorsal back spines; off-center components are the tucked flight legs & claws
+    if (minX < 0 && maxX > 0) {
+      for (let k = 0; k < tris.length; k++) keepTri[tris[k]] = 1;
+    }
+  }
+  const P = [], N = [], C = [];
+  for (let t = 0; t < nTris; t++) {
+    if (!keepTri[t]) continue;
+    const i9 = t * 9, i12 = t * 12;
+    for (let k = 0; k < 9; k++) { P.push(pos[i9 + k]); N.push(nor[i9 + k]); }
+    for (let k = 0; k < 12; k++) { C.push(col[i12 + k]); }
+  }
+  dragonBuf.bodyGrounded = makeBuf({ pos: P, nor: N, col: C });
+})();
+// Procedural articulated dragon legs + 3-clawed feet (extend down to touch ground when landed!)
+(function buildDragonLegBufs() {
+  function pushTri4(P, N, C, ax,ay,az, bx,by,bz, cx,cy,cz, r,g,b) {
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    P.push(ax,ay,az, bx,by,bz, cx,cy,cz);
+    N.push(nx,ny,nz, nx,ny,nz, nx,ny,nz);
+    C.push(r,g,b,1, r,g,b,1, r,g,b,1);
+  }
+  function addLimbSeg(P, N, C, segs, y0, r0x, r0z, y1, r1x, r1z, cTop, cBot) {
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const ca0 = Math.cos(a0), sa0 = Math.sin(a0);
+      const ca1 = Math.cos(a1), sa1 = Math.sin(a1);
+      const sh = 0.86 + 0.16 * (0.5 + 0.5 * ca0);
+      const x00 = ca0 * r0x, z00 = sa0 * r0z, x10 = ca1 * r0x, z10 = sa1 * r0z;
+      const x01 = ca0 * r1x, z01 = sa0 * r1z, x11 = ca1 * r1x, z11 = sa1 * r1z;
+      pushTri4(P, N, C, x00,y0,z00, x01,y1,z01, x11,y1,z11, cTop[0]*sh, cTop[1]*sh, cTop[2]*sh);
+      pushTri4(P, N, C, x00,y0,z00, x11,y1,z11, x10,y0,z10, cBot[0]*sh, cBot[1]*sh, cBot[2]*sh);
+    }
+  }
+  function addCone(P, N, C, segs, bx,by,bz, tx,ty,tz, rad, col) {
+    const dx = tx - bx, dy = ty - by, dz = tz - bz;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const fx = dx/len, fy = dy/len, fz = dz/len;
+    const ux = Math.abs(fy) < 0.9 ? 0 : 1, uy = Math.abs(fy) < 0.9 ? 1 : 0, uz = 0;
+    let rx = uy*fz - uz*fy, ry = uz*fx - ux*fz, rz = ux*fy - uy*fx;
+    const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
+    const vx = fy*rz - fz*ry, vy = fz*rx - fx*rz, vz = fx*ry - fy*rx;
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+      const p0x = bx + (Math.cos(a0)*rx + Math.sin(a0)*vx)*rad;
+      const p0y = by + (Math.cos(a0)*ry + Math.sin(a0)*vy)*rad;
+      const p0z = bz + (Math.cos(a0)*rz + Math.sin(a0)*vz)*rad;
+      const p1x = bx + (Math.cos(a1)*rx + Math.sin(a1)*vx)*rad;
+      const p1y = by + (Math.cos(a1)*ry + Math.sin(a1)*vy)*rad;
+      const p1z = bz + (Math.cos(a1)*rz + Math.sin(a1)*vz)*rad;
+      pushTri4(P, N, C, p0x,p0y,p0z, tx,ty,tz, p1x,p1y,p1z, col[0], col[1], col[2]);
+    }
+  }
+  // Helper: sculpted tapered tube along a 3D polyline (for curved horns, wing finger spars, armor ribs!)
+  function addTube(P, N, C, segs, pts, col0, col1) {
+    for (let s = 0; s < pts.length - 1; s++) {
+      const a = pts[s], b = pts[s + 1];
+      const t0 = s / (pts.length - 1), t1 = (s + 1) / (pts.length - 1);
+      const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const fx = dx / len, fy = dy / len, fz = dz / len;
+      const ux = Math.abs(fy) < 0.9 ? 0 : 1, uy = Math.abs(fy) < 0.9 ? 1 : 0, uz = 0;
+      let rx = uy * fz - uz * fy, ry = uz * fx - ux * fz, rz = ux * fy - uy * fx;
+      const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
+      const vx = fy * rz - fz * ry, vy = fz * rx - fx * rz, vz = fx * ry - fy * rx;
+      const r0 = a[3], r1 = b[3];
+      const cr = lerp(col0[0], col1[0], (t0 + t1) * 0.5);
+      const cg = lerp(col0[1], col1[1], (t0 + t1) * 0.5);
+      const cb = lerp(col0[2], col1[2], (t0 + t1) * 0.5);
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+        const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+        const sh = 0.86 + 0.16 * (0.5 + 0.5 * c0);
+        const p00 = [a[0] + (c0*rx + s0*vx)*r0, a[1] + (c0*ry + s0*vy)*r0, a[2] + (c0*rz + s0*vz)*r0];
+        const p10 = [a[0] + (c1*rx + s1*vx)*r0, a[1] + (c1*ry + s1*vy)*r0, a[2] + (c1*rz + s1*vz)*r0];
+        if (r1 <= 0.002) {
+          pushTri4(P, N, C, p00[0],p00[1],p00[2], b[0],b[1],b[2], p10[0],p10[1],p10[2], cr*sh, cg*sh, cb*sh);
+        } else {
+          const p01 = [b[0] + (c0*rx + s0*vx)*r1, b[1] + (c0*ry + s0*vy)*r1, b[2] + (c0*rz + s0*vz)*r1];
+          const p11 = [b[0] + (c1*rx + s1*vx)*r1, b[1] + (c1*ry + s1*vy)*r1, b[2] + (c1*rz + s1*vz)*r1];
+          pushTri4(P, N, C, p00[0],p00[1],p00[2], p01[0],p01[1],p01[2], p11[0],p11[1],p11[2], cr*sh, cg*sh, cb*sh);
+          pushTri4(P, N, C, p00[0],p00[1],p00[2], p11[0],p11[1],p11[2], p10[0],p10[1],p10[2], cr*sh*0.92, cg*sh*0.92, cb*sh*0.92);
+        }
+      }
+    }
+  }
+  // Helper: sculpted dorsal ridge fin / blade
+  function addFinBlade(P, N, C, x, y, z, h, len, thick, tiltZ, colBase, colTip) {
+    const bF = [x, y, z + len * 0.5], bB = [x, y, z - len * 0.5];
+    const bL = [x + thick, y, z], bR = [x - thick, y, z];
+    const tip = [x, y + h, z - tiltZ];
+    pushTri4(P, N, C, bF[0],bF[1],bF[2], tip[0],tip[1],tip[2], bL[0],bL[1],bL[2], colBase[0],colBase[1],colBase[2]);
+    pushTri4(P, N, C, bL[0],bL[1],bL[2], tip[0],tip[1],tip[2], bB[0],bB[1],bB[2], colTip[0],colTip[1],colTip[2]);
+    pushTri4(P, N, C, bF[0],bF[1],bF[2], bR[0],bR[1],bR[2], tip[0],tip[1],tip[2], colBase[0],colBase[1],colBase[2]);
+    pushTri4(P, N, C, bR[0],bR[1],bR[2], bB[0],bB[1],bB[2], tip[0],tip[1],tip[2], colTip[0],colTip[1],colTip[2]);
+  }
+
+  // High-Poly Sculpted Upper Leg (14-sided muscular thigh with knee armor spur!)
+  {
+    const P = [], N = [], C = [];
+    addLimbSeg(P, N, C, 14, 0.04, 0.23, 0.27, -0.22, 0.21, 0.24, [0.70, 0.72, 0.68], [0.64, 0.66, 0.62]);
+    addLimbSeg(P, N, C, 14, -0.22, 0.21, 0.24, -0.58, 0.145, 0.165, [0.64, 0.66, 0.62], [0.54, 0.56, 0.52]);
+    // Knee scale ridge & rear muscular spur
+    addCone(P, N, C, 6, 0, -0.46, 0.13, 0, -0.56, 0.26, 0.06, [0.36, 0.34, 0.30]);
+    addCone(P, N, C, 6, 0, -0.34, -0.16, 0, -0.48, -0.30, 0.055, [0.32, 0.30, 0.28]);
+    dragonBuf.legUpper = makeBuf({ pos: P, nor: N, col: C });
+  }
+  // High-Poly Sculpted Lower Leg (14-sided sinewy shin + ankle spurs!)
+  {
+    const P = [], N = [], C = [];
+    addLimbSeg(P, N, C, 14, 0.03, 0.14, 0.16, -0.28, 0.12, 0.135, [0.60, 0.62, 0.58], [0.54, 0.56, 0.52]);
+    addLimbSeg(P, N, C, 14, -0.28, 0.12, 0.135, -0.56, 0.098, 0.11, [0.54, 0.56, 0.52], [0.46, 0.48, 0.44]);
+    addCone(P, N, C, 6, 0, -0.42, -0.09, 0, -0.52, -0.24, 0.042, [0.22, 0.20, 0.18]);
+    dragonBuf.legLower = makeBuf({ pos: P, nor: N, col: C });
+  }
+  // High-Poly Clawed Foot (14-sided paw + 3 multi-jointed splayed toes + curved razor claws!)
+  {
+    const P = [], N = [], C = [];
+    addLimbSeg(P, N, C, 14, 0.02, 0.115, 0.135, -0.14, 0.165, 0.195, [0.54, 0.56, 0.52], [0.44, 0.46, 0.42]);
+    const toes = [[-0.11, 0.14, -0.20, 0.46], [0.0, 0.16, 0.0, 0.52], [0.11, 0.14, 0.20, 0.46]];
+    for (const [bx, bz, tx, tz] of toes) {
+      const mx = (bx + tx) * 0.54, mz = (bz + tz) * 0.54;
+      addTube(P, N, C, 7, [
+        [bx, -0.075, bz, 0.062],
+        [mx, -0.095, mz, 0.048],
+        [(mx + tx) * 0.52, -0.12, (mz + tz) * 0.52, 0.036]
+      ], [0.52, 0.54, 0.50], [0.42, 0.44, 0.40]);
+      addTube(P, N, C, 7, [
+        [(mx + tx) * 0.50, -0.11, (mz + tz) * 0.50, 0.038],
+        [(mx + tx * 2.2) / 3.2, -0.125, (mz + tz * 2.2) / 3.2, 0.022],
+        [tx, -0.14, tz, 0.002]
+      ], [0.22, 0.20, 0.18], [0.09, 0.08, 0.08]);
+    }
+    addTube(P, N, C, 6, [[0, -0.09, -0.13, 0.042], [0, -0.12, -0.25, 0.024], [0, -0.14, -0.37, 0.002]], [0.22, 0.20, 0.18], [0.09, 0.08, 0.08]);
+    dragonBuf.foot = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // HIGH-POLY DRAGON BODY DETAILS: Armored belly scutes, multi-tiered dorsal spines & shoulder pauldrons!
+  {
+    const P = [], N = [], C = [];
+    // 11 overlapping curved ventral belly armor plates
+    for (let i = 0; i < 11; i++) {
+      const u = i / 10;
+      const z = lerp(1.38, -1.78, u);
+      const bellyW = 0.54 * Math.sin(u * Math.PI * 0.85 + 0.22);
+      const bellyY = -0.56 + Math.pow(u - 0.45, 2) * 0.32;
+      addTube(P, N, C, 8, [
+        [-bellyW, bellyY + 0.16, z, 0.06],
+        [-bellyW * 0.52, bellyY + 0.02, z + 0.05, 0.095],
+        [0, bellyY - 0.04, z + 0.08, 0.11],
+        [bellyW * 0.52, bellyY + 0.02, z + 0.05, 0.095],
+        [bellyW, bellyY + 0.16, z, 0.06]
+      ], [0.88, 0.80, 0.62], [0.76, 0.68, 0.50]);
+    }
+    // Serrated high-poly dorsal ridge spines + flank armor ridges
+    for (let i = 0; i < 10; i++) {
+      const u = i / 9;
+      const z = lerp(1.35, -1.95, u);
+      const yTop = 0.58 + Math.sin(u * Math.PI) * 0.18;
+      const h = 0.26 + Math.sin(u * Math.PI) * 0.22;
+      addFinBlade(P, N, C, 0, yTop, z, h, 0.34, 0.055, 0.16, [0.58, 0.60, 0.56], [0.24, 0.22, 0.20]);
+      // Side flank scale ridges
+      const fw = 0.56 * Math.sin(u * Math.PI * 0.85 + 0.22);
+      addFinBlade(P, N, C,  fw, yTop * 0.45, z, 0.12, 0.24, 0.035, 0.10, [0.55, 0.57, 0.53], [0.30, 0.28, 0.25]);
+      addFinBlade(P, N, C, -fw, yTop * 0.45, z, 0.12, 0.24, 0.035, 0.10, [0.55, 0.57, 0.53], [0.30, 0.28, 0.25]);
+    }
+    dragonBuf.bodyDetail = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // HIGH-POLY NECK DETAILS: Overlapping throat rings & dorsal crest blades
+  {
+    const P = [], N = [], C = [];
+    for (let i = 0; i < 5; i++) {
+      const u = i / 4;
+      const z = lerp(0.05, 1.02, u);
+      const y = lerp(0.02, 0.26, u);
+      addFinBlade(P, N, C, 0, y + 0.28, z, 0.22 - u * 0.04, 0.24, 0.042, 0.12, [0.58, 0.60, 0.56], [0.22, 0.20, 0.18]);
+      // Throat scute plate
+      addTube(P, N, C, 6, [
+        [-0.22, y - 0.14, z, 0.045],
+        [0, y - 0.22, z + 0.04, 0.068],
+        [0.22, y - 0.14, z, 0.045]
+      ], [0.88, 0.80, 0.62], [0.76, 0.68, 0.50]);
+    }
+    dragonBuf.neckDetail = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // HIGH-POLY HEAD DETAILS: Swept curved main horns, secondary cheek horns, nasal horn, brow ridges & razor upper fangs!
+  {
+    const P = [], N = [], C = [];
+    for (const side of [-1, 1]) {
+      // Majestic 6-segment swept-back curved main horn
+      addTube(P, N, C, 10, [
+        [side * 0.20, 0.42, -0.10, 0.115],
+        [side * 0.34, 0.56, -0.45, 0.095],
+        [side * 0.46, 0.66, -0.88, 0.072],
+        [side * 0.52, 0.72, -1.32, 0.048],
+        [side * 0.50, 0.78, -1.70, 0.024],
+        [side * 0.46, 0.84, -1.96, 0.002]
+      ], [0.34, 0.30, 0.25], [0.14, 0.12, 0.11]);
+      // Secondary swept cheek horn
+      addTube(P, N, C, 8, [
+        [side * 0.34, 0.14, -0.08, 0.072],
+        [side * 0.50, 0.16, -0.42, 0.048],
+        [side * 0.58, 0.20, -0.78, 0.022],
+        [side * 0.60, 0.24, -1.02, 0.002]
+      ], [0.36, 0.32, 0.28], [0.15, 0.13, 0.12]);
+      // Sculpted armored brow crest above eyes
+      addTube(P, N, C, 7, [
+        [side * 0.18, 0.26, 0.58, 0.05],
+        [side * 0.29, 0.29, 0.34, 0.068],
+        [side * 0.34, 0.28, 0.06, 0.055],
+        [side * 0.32, 0.25, -0.18, 0.025]
+      ], [0.64, 0.66, 0.62], [0.42, 0.44, 0.40]);
+      // Upper razor fangs & serrated teeth!
+      const teethZ = [1.06, 0.90, 0.74, 0.58, 0.42, 0.26];
+      teethZ.forEach((tz, ti) => {
+        const tx = side * lerp(0.14, 0.24, ti / 5);
+        const fangLen = (ti === 0 || ti === 1) ? 0.155 : 0.095;
+        addCone(P, N, C, 6, tx, -0.04, tz, tx * 0.96, -0.04 - fangLen, tz + 0.02, (ti < 2 ? 0.032 : 0.022), [0.96, 0.93, 0.85]);
+      });
+    }
+    // Snout nasal horn + head ridge crest
+    addTube(P, N, C, 7, [[0, 0.26, 1.04, 0.058], [0, 0.40, 0.96, 0.032], [0, 0.54, 0.84, 0.002]], [0.34, 0.30, 0.26], [0.14, 0.12, 0.10]);
+    addFinBlade(P, N, C, 0, 0.40, 0.22, 0.18, 0.45, 0.04, 0.18, [0.56, 0.58, 0.54], [0.22, 0.20, 0.18]);
+    dragonBuf.headDetail = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // HIGH-POLY LOWER JAW DETAILS: Lower razor fangs, chin spikes & sculpted tongue!
+  {
+    const P = [], N = [], C = [];
+    for (const side of [-1, 1]) {
+      const teethZ = [0.88, 0.72, 0.56, 0.40, 0.24];
+      teethZ.forEach((tz, ti) => {
+        const tx = side * lerp(0.11, 0.19, ti / 4);
+        const fangLen = (ti === 0) ? 0.13 : 0.08;
+        addCone(P, N, C, 6, tx, 0.02, tz, tx * 0.96, 0.02 + fangLen, tz - 0.01, (ti === 0 ? 0.028 : 0.020), [0.95, 0.92, 0.84]);
+      });
+      // Chin spikes
+      addCone(P, N, C, 6, side * 0.12, -0.14, 0.48, side * 0.18, -0.26, 0.26, 0.038, [0.32, 0.28, 0.24]);
+    }
+    addCone(P, N, C, 6, 0, -0.15, 0.72, 0, -0.28, 0.50, 0.045, [0.32, 0.28, 0.24]);
+    // Sculpted inner tongue
+    addTube(P, N, C, 8, [[0, -0.02, 0.10, 0.09], [0, -0.01, 0.45, 0.07], [0, 0.00, 0.78, 0.032], [0, 0.01, 0.92, 0.004]], [0.78, 0.22, 0.24], [0.92, 0.34, 0.32]);
+    dragonBuf.jawDetail = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // HIGH-POLY WING DETAILS: Leading-edge muscular wing arm, curved wrist/thumb claw & radiating bony wing-finger spars!
+  for (const side of [1, -1]) {
+    const suf = side > 0 ? 'L' : 'R';
+    // Inner Wing arm muscle + wrist thumb-claw
+    const Pi = [], Ni = [], Ci = [];
+    addTube(Pi, Ni, Ci, 10, [
+      [0, 0.04, 0.12, 0.16],
+      [side * 1.45, 0.07, 0.36, 0.13],
+      [side * 3.05, 0.09, 0.54, 0.11]
+    ], [0.62, 0.64, 0.60], [0.50, 0.52, 0.48]);
+    // Curved wing-wrist thumb claw!
+    addTube(Pi, Ni, Ci, 8, [
+      [side * 3.02, 0.10, 0.58, 0.08],
+      [side * 3.16, 0.22, 0.94, 0.052],
+      [side * 3.22, 0.16, 1.32, 0.004]
+    ], [0.28, 0.24, 0.20], [0.10, 0.09, 0.08]);
+    // Secondary trailing-edge rib bone
+    addTube(Pi, Ni, Ci, 7, [
+      [side * 2.95, 0.06, 0.48, 0.055],
+      [side * 2.15, 0.02, -0.95, 0.038],
+      [side * 1.35, -0.04, -2.55, 0.012]
+    ], [0.46, 0.48, 0.44], [0.34, 0.36, 0.32]);
+    dragonBuf['wingInnerDetail' + suf] = makeBuf({ pos: Pi, nor: Ni, col: Ci });
+
+    // Outer Wing: 4 radiating sculpted bony wing-finger spars across the membrane!
+    const Po = [], No = [], Co = [];
+    const fingers = [
+      [[0, 0.04, 0.06, 0.095], [side * 2.25, 0.07, 0.18, 0.068], [side * 4.48, 0.04, -0.08, 0.022]],
+      [[0, 0.03, 0.02, 0.072], [side * 2.05, 0.03, -0.78, 0.048], [side * 4.10, -0.02, -1.68, 0.014]],
+      [[0, 0.02, -0.02, 0.062], [side * 1.65, 0.00, -1.45, 0.040], [side * 3.25, -0.05, -2.85, 0.012]],
+      [[0, 0.01, -0.06, 0.052], [side * 0.95, -0.02, -1.65, 0.032], [side * 1.85, -0.06, -3.28, 0.010]]
+    ];
+    for (const fpts of fingers) {
+      addTube(Po, No, Co, 7, fpts, [0.48, 0.50, 0.46], [0.32, 0.34, 0.30]);
+    }
+    dragonBuf['wingOuterDetail' + suf] = makeBuf({ pos: Po, nor: No, col: Co });
+  }
+
+  // HIGH-POLY TAIL DETAILS: Dorsal blades per segment + dramatic twin-barbed spade tail tip!
+  {
+    const P = [], N = [], C = [];
+    for (let i = 0; i < 3; i++) {
+      const z = -0.18 - i * 0.38;
+      addFinBlade(P, N, C, 0, 0.22 - i * 0.02, z, 0.20 - i * 0.02, 0.28, 0.038, 0.14, [0.58, 0.60, 0.56], [0.22, 0.20, 0.18]);
+    }
+    dragonBuf.tailSegDetail = makeBuf({ pos: P, nor: N, col: C });
+  }
+  {
+    const P = [], N = [], C = [];
+    for (const side of [-1, 1]) {
+      // Barbed horizontal spade fin blades at tail tip
+      const root = [0, 0.05, -0.55], tip = [0, 0.04, -1.78];
+      const wing = [side * 0.64, 0.08, -1.18], barb = [side * 0.36, 0.05, -0.82];
+      pushTri4(P, N, C, root[0],root[1],root[2], barb[0],barb[1],barb[2], wing[0],wing[1],wing[2], 0.54,0.56,0.52);
+      pushTri4(P, N, C, root[0],root[1],root[2], wing[0],wing[1],wing[2], tip[0],tip[1],tip[2], 0.34,0.36,0.32);
+      pushTri4(P, N, C, root[0],root[1],root[2], wing[0],wing[1],wing[2], barb[0],barb[1],barb[2], 0.48,0.50,0.46);
+      pushTri4(P, N, C, root[0],root[1],root[2], tip[0],tip[1],tip[2], wing[0],wing[1],wing[2], 0.28,0.30,0.26);
+    }
+    addFinBlade(P, N, C, 0, 0.12, -1.02, 0.24, 0.65, 0.032, 0.28, [0.54, 0.56, 0.52], [0.20, 0.18, 0.16]);
+    dragonBuf.tailTipDetail = makeBuf({ pos: P, nor: N, col: C });
+  }
+})();
 const deerBuf = {};
 for (const k of Object.keys(WILDLIFE.deer)) deerBuf[k] = makeBuf(WILDLIFE.deer[k]);
 const dogBuf = {};
@@ -4383,6 +4761,14 @@ function playDragonLandSound() {
   playWingFlapSound(0.75);
 }
 
+function playDragonSnapSound(dist = 10) {
+  if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
+  const att = clamp(1.0 - dist / 65.0, 0, 1);
+  if (att < 0.05) return;
+  playTone(320, 85, 0.075, 0.09 * att, 'sawtooth');
+  setTimeout(() => playTone(180, 52, 0.06, 0.065 * att, 'triangle'), 45);
+}
+
 function playDeerStartle(dist) {
   if (!audioEnabled || !audioCtx || audioCtx.state !== 'running') return;
   const att = clamp(1.0 - dist / 45.0, 0, 1);
@@ -4749,7 +5135,7 @@ function setTimeOfDay(h, toastMsg) {
 let started = true;
 let mode = 'walk'; // 'walk' | 'drive' | 'dragon'
 let mountedDragon = null;
-let hudVisible = true;
+let hudVisible = false;
 let minimapScaleIdx = 0;
 const MINIMAP_SCALES = [160, 420, 950, 65]; // world meters half-extent (default x1=160m, plus close-up 65m)
 const MINIMAP_LABELS = ['×1', '×2', '×4', '🔍'];
@@ -4868,6 +5254,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape') {
     setHelpMenuOpen(false);
   } else if (e.code === 'F1' || e.key === '?') {
+    if (!hudVisible) { hudVisible = true; document.getElementById('hud').style.display = 'block'; }
     const hm = document.getElementById('helpMenu');
     setHelpMenuOpen(!hm.classList.contains('open'));
   } else if (e.code === 'KeyE') {
@@ -4876,6 +5263,7 @@ window.addEventListener('keydown', e => {
   }
   else if (e.code === 'KeyF') toggleDriveMode();
   else if (e.code === 'KeyR') toggleOrSummonDragon();
+  else if (e.code === 'KeyV' && mode === 'dragon') toggleDragonHover();
   else if (e.code === 'KeyG') {
     if (mode === 'dragon') toggleDragonGlide();
     else toggleGarageDoor();
@@ -4895,6 +5283,7 @@ window.addEventListener('keydown', e => {
   else if (e.code === 'KeyQ') cycleQualityMode();
   else if (e.code === 'KeyM') toggleAudio();
   else if (e.code === 'KeyP') {
+    if (!hudVisible) { hudVisible = true; document.getElementById('hud').style.display = 'block'; }
     const hm = document.getElementById('helpMenu');
     const tp = document.getElementById('tpMenu');
     if (!hm.classList.contains('open')) {
@@ -5064,6 +5453,7 @@ bindTouchHold('tBtnBrake', v => touchBrake = v);
 bindTouchHold('tBtnBoost', v => touchBoost = v);
 bindTouchHold('tBtnDrgUp', v => touchAscend = v);
 bindTouchHold('tBtnDrgDown', v => touchDescend = v);
+document.getElementById('tBtnDrgHover').addEventListener('click', () => toggleDragonHover());
 document.getElementById('tBtnDrgFire').addEventListener('click', () => triggerDragonFire());
 document.getElementById('tBtnDrgCam').addEventListener('click', () => cycleDragonCam());
 
@@ -5129,12 +5519,14 @@ function toggleFalconWings() {
   }
 }
 
+const DRAGON_GROUND_H = 1.28; // exact height so articulated clawed legs touch the terrain!
+
 function findNearestLandedDragon(maxDist = 8.5) {
   let best = null, bestD = maxDist;
   for (const dr of dragons) {
     if (dr.flightState !== 'ground') continue;
     const d = Math.hypot(player.x - dr.x, player.z - dr.z);
-    if (Math.abs(player.y - (dr.y - 1.15 * dr.scale)) > 5.0) continue;
+    if (Math.abs(player.y - (dr.y - DRAGON_GROUND_H * dr.scale)) > 5.0) continue;
     if (d < bestD) { bestD = d; best = dr; }
   }
   return best;
@@ -5145,6 +5537,10 @@ function mountDragon(dr) {
   dr.flightState = 'ground';
   dr.autoLand = false;
   dr.glideManual = false;
+  dr.hoverMode = false;
+  dr.hoverMix = 0.0;
+  dr.idleAction = 'none';
+  dr.idleTimer = 0.0;
   dr.fwdSpeed = 0;
   dr.vy = 0;
   dr.lookYaw = 0;
@@ -5163,7 +5559,7 @@ function dismountDragon() {
   if (!mountedDragon) return;
   const dr = mountedDragon;
   const gBelow = queryGround(dr.x, dr.z, false);
-  const agl = dr.y - (gBelow.y + 1.15 * dr.scale);
+  const agl = dr.y - (gBelow.y + DRAGON_GROUND_H * dr.scale);
   if (dr.flightState !== 'ground' && agl > 2.2) {
     showToast('🛬 Najpierw wyląduj! Wciśnij [E] (auto-lądowanie) lub przytrzymaj [Ctrl]/[Z]');
     return;
@@ -5247,7 +5643,7 @@ function toggleOrSummonDragon() {
   dr.flightState = 'summon';
   dr.summonX = lx;
   dr.summonZ = lz;
-  dr.summonY = Math.max(lg.y, WATER_Y + 0.4) + 1.15 * dr.scale;
+  dr.summonY = Math.max(lg.y, WATER_Y + 0.4) + DRAGON_GROUND_H * dr.scale;
   dr.foldMix = 0.0;
   playTone(680, 980, 0.22, 0.06, 'sine');
   setTimeout(() => playDragonRoar(35), 220);
@@ -5273,6 +5669,42 @@ function triggerDragonFire() {
   showToast('🔥 Zionięcie ogniem!');
 }
 
+function startVerticalHoverTakeoff(dr) {
+  dr.flightState = 'takeoff';
+  dr.hoverMode = true;
+  dr.hoverMix = 0.65;
+  dr.hoverPitchOffset = 0.0;
+  dr.vy = 6.8;
+  dr.fwdSpeed = 0.0;
+  dr.hoverTargetY = dr.y + 8.5;
+  dr.flapPhase = 0.25;
+  dr.lastFlapCos = 1.0;
+  dr.glideManual = false;
+  dr.autoLand = false;
+  playDragonRoar(14);
+  playWingFlapSound(1.38);
+  showToast('🪶 Pionowy start do zawisu! [A]/[D] obrót • [W]/[S] pochylenie • [Spacja]/[Ctrl] wysokość • [Shift]/[V] lot naprzód');
+}
+
+function toggleDragonHover() {
+  if (!mountedDragon) return;
+  if (mountedDragon.flightState === 'ground') {
+    startVerticalHoverTakeoff(mountedDragon);
+    return;
+  }
+  mountedDragon.hoverMode = !mountedDragon.hoverMode;
+  if (mountedDragon.hoverMode) {
+    mountedDragon.glideManual = false;
+    mountedDragon.autoLand = false;
+    mountedDragon.hoverTargetY = mountedDragon.y;
+    mountedDragon.hoverPitchOffset = 0.0;
+    showToast('🪶 Zawis w miejscu: WŁ — [A]/[D] obrót • [W]/[S] pochylenie • [Shift]/[V] lot naprzód');
+  } else {
+    mountedDragon.hoverPitchOffset = 0.0;
+    showToast('🪽 Lot postępowy wznowiony!');
+  }
+}
+
 function toggleDragonGlide() {
   if (!mountedDragon) return;
   if (mountedDragon.flightState === 'ground') {
@@ -5280,6 +5712,7 @@ function toggleDragonGlide() {
     return;
   }
   mountedDragon.glideManual = !mountedDragon.glideManual;
+  if (mountedDragon.glideManual) mountedDragon.hoverMode = false;
   showToast(mountedDragon.glideManual ? '🌬️ Tryb szybowania: WŁ (rozpostarte skrzydła)' : '🪽 Aktywne uderzenia skrzydeł: WŁ');
 }
 
@@ -5624,7 +6057,7 @@ function teleportTo(dest) {
     if (dr.flightState !== 'ground') {
       const gx = -7.5, gz = -42.5;
       const gPad = queryGround(gx, gz, false);
-      dr.x = gx; dr.z = gz; dr.y = gPad.y + 1.15 * dr.scale;
+      dr.x = gx; dr.z = gz; dr.y = gPad.y + DRAGON_GROUND_H * dr.scale;
       dr.yaw = 0.35; dr.pitch = 0; dr.roll = 0;
       dr.flightState = 'ground'; dr.foldMix = 1.0; dr.fwdSpeed = 0; dr.vy = 0;
     }
@@ -6647,7 +7080,29 @@ for (let di = 0; di < dragons.length; di++) {
   dr.heaveY = 0.0;
   dr.pitchBob = 0.0;
   dr.glideManual = false;
+  dr.hoverMode = false;
+  dr.hoverMix = 0.0;
+  dr.hoverTargetY = 20.0;
+  dr.hoverPitchOffset = 0.0;
   dr.autoLand = false;
+  dr.walkPhase = 0.0;
+  dr.crouchAmt = 0.0;
+  dr.trackYaw = 0.0;
+  dr.trackPitch = 0.0;
+  dr.eyeYaw = 0.0;
+  dr.eyePitch = 0.0;
+  dr.idleAction = 'none'; // 'none' | 'yawn' | 'roar' | 'fire' | 'snap' | 'wing_stretch' | 'head_shake'
+  dr.idleTimer = 0.0;
+  dr.idleDur = 1.0;
+  dr.idleCooldown = (di === 0) ? 2.6 : (4.0 + di * 2.1);
+  dr.fireGlow = 0.0;
+  dr.mouthWorldPos = [0, 0, 0];
+  dr.lastIdleAction = '';
+  dr.idleWingFlare = 0.0;
+  dr.idleNeckPitch = 0.0;
+  dr.idleHeadShake = 0.0;
+  dr.idleEyeDim = 0.0;
+  dr.snapClickStep = 0;
   dr.camMode = 0; // 0 = TPP Chase 360° Free-Look, 1 = Saddle FPP Free-Look, 2 = Orbit
   dr.lookYaw = 0.0;
   dr.lookPitch = 0.22;
@@ -6659,7 +7114,7 @@ for (let di = 0; di < dragons.length; di++) {
     const px = -7.5, pz = -42.5;
     const gStart = queryGround(px, pz, false);
     dr.x = px; dr.z = pz;
-    dr.y = Math.max(gStart.y, WATER_Y + 0.4) + 1.15 * dr.scale;
+    dr.y = Math.max(gStart.y, WATER_Y + 0.4) + DRAGON_GROUND_H * dr.scale;
     dr.yaw = 0.35;
     dr.pitch = 0.0;
     dr.roll = 0.0;
@@ -6827,168 +7282,209 @@ function updateMountedDragon(dr, dt, nowSec) {
   const gInfo = queryGround(dr.x, dr.z, false);
   const dryGround = gInfo.y > WATER_Y + 0.25;
   const groundSurfY = Math.max(gInfo.y, WATER_Y);
-  const groundRestY = groundSurfY + 1.15 * dr.scale;
+  const groundRestY = groundSurfY + DRAGON_GROUND_H * dr.scale;
   const agl = dr.y - groundRestY;
 
   // Cancel auto-land if player actively climbs or pushes forward hard
   if (dr.autoLand && (climbIn > 0 || boostIn > 0)) {
     dr.autoLand = false;
   }
+  // Pressing Shift exits stationary hover smoothly back into forward flight (W/S controls pitch orientation while hovering!)
+  if (dr.hoverMode && boostIn > 0) {
+    dr.hoverMode = false;
+    dr.hoverPitchOffset = 0.0;
+    showToast('🪽 Lot postępowy wznowiony!');
+  }
 
-  // ---- STATE 1: GROUNDED (Perched / Walking on Terrain) ----
+  // Smoothly reset idle/tracking offsets when mounted
+  dr.trackYaw = lerp(dr.trackYaw, 0.0, 1.0 - Math.exp(-dt * 6.0));
+  dr.trackPitch = lerp(dr.trackPitch, 0.0, 1.0 - Math.exp(-dt * 6.0));
+  dr.eyeYaw = lerp(dr.eyeYaw, 0.0, 1.0 - Math.exp(-dt * 6.0));
+  dr.eyePitch = lerp(dr.eyePitch, 0.0, 1.0 - Math.exp(-dt * 6.0));
+  dr.idleWingFlare = lerp(dr.idleWingFlare, 0.0, 1.0 - Math.exp(-dt * 6.0));
+  dr.idleNeckPitch = lerp(dr.idleNeckPitch, 0.0, 1.0 - Math.exp(-dt * 6.0));
+  dr.idleHeadShake = lerp(dr.idleHeadShake, 0.0, 1.0 - Math.exp(-dt * 6.0));
+  dr.idleEyeDim = lerp(dr.idleEyeDim, 0.0, 1.0 - Math.exp(-dt * 6.0));
+  dr.crouchAmt = lerp(dr.crouchAmt, 0.0, 1.0 - Math.exp(-dt * 6.0));
+
+  // ---- STATE 1: GROUNDED (Perched / Walking on Terrain with Legs Planted!) ----
   if (dr.flightState === 'ground') {
     dr.foldMix = lerp(dr.foldMix, 1.0, 1.0 - Math.exp(-dt * 4.2));
     dr.glideMix = lerp(dr.glideMix, 0.0, 1.0 - Math.exp(-dt * 4.0));
+    dr.hoverMix = lerp(dr.hoverMix, 0.0, 1.0 - Math.exp(-dt * 5.0));
+    dr.hoverMode = false;
     dr.pitch = lerp(dr.pitch, 0.0, 1.0 - Math.exp(-dt * 5.0));
     dr.roll = lerp(dr.roll, 0.0, 1.0 - Math.exp(-dt * 6.0));
     dr.vy = 0;
     dr.wingLiftPulse = lerp(dr.wingLiftPulse, 0, 1.0 - Math.exp(-dt * 6.0));
-    dr.heaveY = Math.sin(nowSec * 1.65) * 0.06 * dr.scale; // calm breathing
-    dr.pitchBob = Math.sin(nowSec * 1.65 - 0.5) * 0.015;
+    dr.heaveY = Math.sin(nowSec * 1.65) * 0.045 * dr.scale; // calm chest breathing
+    dr.pitchBob = Math.sin(nowSec * 1.65 - 0.5) * 0.012;
     dr.tailPhase += 1.2 * dt;
 
-    // Slow ground walk & turn
+    // Ground walk & turn with animated quadruped leg gait
     if (Math.abs(turnIn) > 0.04) {
       dr.yaw = wrapAngle(dr.yaw + turnIn * 1.35 * dt);
     }
     const tgtWalk = clamp(fwdIn, -0.5, 1.0) * (boostIn ? 6.5 : 3.8);
     dr.fwdSpeed = lerp(dr.fwdSpeed, tgtWalk, 1.0 - Math.exp(-dt * 5.5));
-    if (Math.abs(dr.fwdSpeed) > 0.08) {
-      const nx = dr.x + Math.sin(dr.yaw) * dr.fwdSpeed * dt;
-      const nz = dr.z + Math.cos(dr.yaw) * dr.fwdSpeed * dt;
-      const ng = queryGround(nx, nz, false);
-      if (ng.y > WATER_Y + 0.15) {
-        dr.x = clamp(nx, -620, 620);
-        dr.z = clamp(nz, -600, 480);
+    if (Math.abs(dr.fwdSpeed) > 0.08 || Math.abs(turnIn) > 0.08) {
+      dr.walkPhase += (Math.abs(dr.fwdSpeed) * 1.65 + Math.abs(turnIn) * 2.2) * dt;
+      if (Math.abs(dr.fwdSpeed) > 0.08) {
+        const nx = dr.x + Math.sin(dr.yaw) * dr.fwdSpeed * dt;
+        const nz = dr.z + Math.cos(dr.yaw) * dr.fwdSpeed * dt;
+        const ng = queryGround(nx, nz, false);
+        if (ng.y > WATER_Y + 0.15) {
+          dr.x = clamp(nx, -620, 620);
+          dr.z = clamp(nz, -600, 480);
+        }
+        dr.heaveY += Math.abs(Math.sin(dr.walkPhase)) * 0.08 * dr.scale;
       }
-      dr.heaveY += Math.abs(Math.sin(nowSec * 6.5)) * 0.12 * dr.scale;
     }
     const gNow = queryGround(dr.x, dr.z, false);
-    dr.y = lerp(dr.y, Math.max(gNow.y, WATER_Y + 0.2) + 1.15 * dr.scale, 1.0 - Math.exp(-dt * 12.0));
+    dr.y = lerp(dr.y, Math.max(gNow.y, WATER_Y + 0.2) + DRAGON_GROUND_H * dr.scale, 1.0 - Math.exp(-dt * 12.0));
 
-    // TAKEOFF trigger!
+    // TAKEOFF trigger: Space alone -> Vertical Takeoff straight into Hover! W + Space -> Forward Running Takeoff!
     if (climbIn > 0) {
-      dr.flightState = 'takeoff';
-      dr.vy = 7.8;
-      dr.fwdSpeed = Math.max(dr.fwdSpeed, 11.5);
-      dr.flapPhase = 0.25; // start right at top of wingstroke for an immediate powerful downstroke!
-      dr.lastFlapCos = 1.0;
-      dr.glideManual = false;
-      dr.autoLand = false;
-      playDragonRoar(14);
-      playWingFlapSound(1.35);
-      showToast('🪽 Wzlot! Rozglądaj się myszą • [Spacja] w górę • [Ctrl]/[Z] w dół • [E] lądowanie');
+      if (fwdIn > 0.25 || boostIn > 0) {
+        dr.flightState = 'takeoff';
+        dr.vy = 7.8;
+        dr.fwdSpeed = Math.max(dr.fwdSpeed, 12.0);
+        dr.flapPhase = 0.25;
+        dr.lastFlapCos = 1.0;
+        dr.glideManual = false;
+        dr.hoverMode = false;
+        dr.hoverPitchOffset = 0.0;
+        dr.autoLand = false;
+        playDragonRoar(14);
+        playWingFlapSound(1.35);
+        showToast('🪽 Start naprzód! [V] zawis • [G] szybowanie • [E] lądowanie • [Mysz] rozglądanie 360°');
+      } else {
+        startVerticalHoverTakeoff(dr);
+      }
     }
   } else {
-    // ---- STATE 2: AIRBORNE (Takeoff, Flying, Gliding, Landing Flare) ----
+    // ---- STATE 2: AIRBORNE (Takeoff, Flying, Stationary Hover, Gliding, Landing Flare) ----
     dr.foldMix = lerp(dr.foldMix, 0.0, 1.0 - Math.exp(-dt * 5.2));
     if (dr.flightState === 'takeoff' && agl > 5.5) {
       dr.flightState = 'flying';
     }
 
-    // Steering & aerodynamic banking
-    const turnRate = (dr.fwdSpeed < 6.0 ? 1.45 : 1.15) * (boostIn ? 1.15 : 1.0);
+    // Steering & orientation control (in hover: A/D rotates yaw 360° crisply in place, W/S tilts pitch orientation!)
+    const turnRate = dr.hoverMode ? 2.15 : ((dr.fwdSpeed < 6.0 ? 1.65 : 1.15) * (boostIn ? 1.15 : 1.0));
     dr.yaw = wrapAngle(dr.yaw + turnIn * turnRate * dt);
-    const tgtRoll = clamp(turnIn * (0.42 + clamp(dr.fwdSpeed / 36.0, 0, 0.28)), -0.68, 0.68);
-    dr.roll = lerp(dr.roll, tgtRoll, 1.0 - Math.exp(-dt * 4.2));
+    if (dr.hoverMode) {
+      if (Math.abs(fwdIn) > 0.05) {
+        // W pitches nose downward (+pitch), S tilts nose upward (-pitch) while staying stationary!
+        dr.hoverPitchOffset = clamp((dr.hoverPitchOffset || 0) + fwdIn * 1.15 * dt, -0.42, 0.68);
+      }
+    } else {
+      dr.hoverPitchOffset = lerp(dr.hoverPitchOffset || 0, 0.0, 1.0 - Math.exp(-dt * 4.0));
+    }
+    const bankScale = (1.0 - dr.hoverMix * 0.65);
+    const tgtRoll = clamp(turnIn * (0.42 + clamp(dr.fwdSpeed / 36.0, 0, 0.28)) * bankScale, -0.68, 0.68);
+    dr.roll = lerp(dr.roll, tgtRoll, 1.0 - Math.exp(-dt * 4.5));
 
-    // Airspeed control
+    // Airspeed control (stationary 0.0 m/s in Hover Mode!)
     let tgtSpeed = 16.5;
-    if (dr.autoLand) {
-      tgtSpeed = clamp(agl * 1.1, 3.2, 13.0);
+    if (dr.hoverMode) {
+      tgtSpeed = 0.0;
+    } else if (dr.autoLand) {
+      tgtSpeed = clamp(agl * 1.1, 2.5, 13.0);
     } else if (fwdIn > 0.05) {
       tgtSpeed = boostIn ? 38.0 : 25.5;
     } else if (fwdIn < -0.05) {
-      tgtSpeed = 2.5; // slow hover-flapping!
+      tgtSpeed = 0.0; // braking slows smoothly into stationary hover!
     } else if (dr.glideManual) {
       tgtSpeed = 22.0;
     } else {
       tgtSpeed = 15.5;
     }
-    dr.fwdSpeed = lerp(dr.fwdSpeed, tgtSpeed, 1.0 - Math.exp(-dt * (fwdIn < -0.05 ? 3.2 : 1.9)));
+    dr.fwdSpeed = lerp(dr.fwdSpeed, tgtSpeed, 1.0 - Math.exp(-dt * (dr.hoverMode || fwdIn < -0.05 ? 3.8 : 1.9)));
 
-    // Determine whether actively flapping or gliding/soaring
+    // Smooth Hover Animation Blend (1.0 in stationary hover or very low speed!)
     const isClimbing = climbIn > 0 || dr.flightState === 'takeoff';
     const isDescending = descIn > 0 || dr.autoLand;
-    const isHovering = dr.fwdSpeed < 7.5;
+    const isHovering = dr.hoverMode || (dr.fwdSpeed < 4.5 && dr.flightState !== 'takeoff');
+    const wantHover = isHovering ? clamp(1.0 - dr.fwdSpeed / 5.5, 0.0, 1.0) : 0.0;
+    dr.hoverMix = lerp(dr.hoverMix, dr.hoverMode ? 1.0 : wantHover, 1.0 - Math.exp(-dt * 3.4));
+
+    // Gliding vs active flapping
     const wantGlide = (dr.glideManual && !isClimbing && !isHovering && !dr.autoLand && agl > 8.0) ? 1.0 : 0.0;
     dr.glideMix = lerp(dr.glideMix, wantGlide, 1.0 - Math.exp(-dt * 3.0));
     const flapStrength = 1.0 - dr.glideMix;
 
-    // Wingbeat frequency: faster during takeoff, climbing, hovering, or sprinting!
-    const effort = isClimbing ? 1.32 : (isHovering ? 1.24 : (boostIn ? 1.18 : (isDescending ? 0.72 : 1.0)));
+    // Wingbeat frequency: faster & deeper during stationary hover, takeoff, or climb!
+    const effort = dr.hoverMix > 0.4 ? (1.28 + (isClimbing ? 0.16 : 0.0)) : (isClimbing ? 1.32 : (boostIn ? 1.18 : (isDescending ? 0.72 : 1.0)));
     const beatRate = 3.55 * effort * (1.0 - dr.glideMix * 0.75);
     dr.flapPhase += beatRate * dt;
-    dr.tailPhase += (2.5 + flapStrength * 1.6) * dt;
+    dr.tailPhase += (2.5 + flapStrength * 1.6 + dr.hoverMix * 0.8) * dt;
 
     // REALISTIC AERODYNAMIC WINGBEAT LIFT & VERTICAL OSCILLATION!
-    // beat = wing elevation (+1 = wings high, -1 = wings low)
-    // dBeat = vertical wing velocity (< 0 during POWER DOWNSTROKE -> strong upward lift!)
     const p = dr.flapPhase;
     const beat = Math.sin(p) + 0.18 * Math.sin(2.0 * p);
     const dBeat = Math.cos(p) + 0.36 * Math.cos(2.0 * p);
 
-    // Trigger synchronized leathery wing-whoosh sound right as downstroke begins!
+    // Synchronized leathery wing-whoosh audio on each downstroke
     const curCos = Math.cos(p);
     if (flapStrength > 0.35 && dr.lastFlapCos >= 0 && curCos < 0) {
-      playWingFlapSound(effort * flapStrength);
+      playWingFlapSound(effort * flapStrength * (1.0 + dr.hoverMix * 0.18));
     }
     dr.lastFlapCos = curCos;
 
-    // Downstroke produces a crisp upward lift pulse; upstroke lets gravity settle the body downward!
-    const downstroke = Math.max(0.0, -dBeat); // 0 on upstroke, peaks ~1.36 on downstroke
+    const downstroke = Math.max(0.0, -dBeat);
     const upstroke = Math.max(0.0, dBeat);
     dr.wingLiftPulse = lerp(dr.wingLiftPulse, clamp(downstroke * flapStrength * effort * 0.78, 0, 1), 1.0 - Math.exp(-dt * 12.0));
 
-    // Target vertical velocity from pilot input
+    // Target vertical velocity
     let desiredVy = 0.0;
     if (dr.flightState === 'takeoff') {
       desiredVy = 6.8;
+      if (dr.hoverMode) dr.hoverTargetY = Math.max(dr.hoverTargetY, dr.y + 1.8);
     } else if (dr.autoLand) {
-      if (!dryGround && agl < 7.0) {
-        desiredVy = 0.0; // hold altitude over water while looking for shore
-      } else {
-        desiredVy = -clamp(agl * 0.52, 2.0, 9.5);
-      }
+      if (!dryGround && agl < 7.0) desiredVy = 0.0;
+      else desiredVy = -clamp(agl * 0.52, 2.0, 9.5);
     } else if (climbIn > 0) {
-      desiredVy = boostIn ? 12.5 : 8.2;
+      desiredVy = boostIn ? 12.5 : (dr.hoverMode ? 6.5 : 8.2);
+      if (dr.hoverMode) dr.hoverTargetY = dr.y + desiredVy * dt * 2.0;
     } else if (descIn > 0) {
-      desiredVy = boostIn ? -15.0 : -8.8;
+      desiredVy = boostIn ? -15.0 : (dr.hoverMode ? -6.5 : -8.8);
+      if (dr.hoverMode) dr.hoverTargetY = dr.y + desiredVy * dt * 2.0;
+    } else if (dr.hoverMode) {
+      // Gently hold hover altitude so the dragon stays stationary while bobbing smoothly up & down!
+      desiredVy = clamp((dr.hoverTargetY - dr.y) * 1.6, -3.5, 3.5);
     } else if (dr.glideMix > 0.5) {
-      desiredVy = -1.15; // realistic gentle glide sink rate
+      desiredVy = -1.15;
     }
 
-    // Physical wingbeat vertical force: gravity pulls down between beats, downstroke lifts up!
-    // Net average lift tracks desiredVy, while each individual wingbeat creates real ±up/down motion!
-    const gravityPull = 7.4 * flapStrength * (isHovering ? 1.25 : 1.0);
-    const downstrokeLift = downstroke * 16.8 * flapStrength * (isHovering ? 1.25 : 1.0);
+    // Physical wingbeat vertical force: gravity settles between beats, downstroke lifts up!
+    const hoverMult = 1.0 + dr.hoverMix * 0.32;
+    const gravityPull = 7.4 * flapStrength * hoverMult;
+    const downstrokeLift = downstroke * 16.8 * flapStrength * hoverMult;
     const strokeAccel = downstrokeLift - gravityPull - upstroke * 2.2 * flapStrength;
 
-    // Blend pilot climb/descend command with real rhythmic wingbeat acceleration
-    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * 2.1));
-    dr.vy += strokeAccel * dt * 0.62;
+    dr.vy = lerp(dr.vy, desiredVy, 1.0 - Math.exp(-dt * (dr.hoverMode ? 3.2 : 2.1)));
+    dr.vy += strokeAccel * dt * (dr.hoverMode ? 0.52 : 0.62);
     dr.vy = clamp(dr.vy, -18.0, 16.0);
 
-    // Move dragon in 3D space
+    // Move dragon in 3D space (zero horizontal drift in stationary hover!)
     const horizSpd = dr.fwdSpeed;
     dr.x = clamp(dr.x + Math.sin(dr.yaw) * horizSpd * dt, -620, 620);
     dr.z = clamp(dr.z + Math.cos(dr.yaw) * horizSpd * dt, -600, 480);
     dr.y += dr.vy * dt;
-
-    // Ceiling clamp
     if (dr.y > 235.0) { dr.y = 235.0; dr.vy = Math.min(dr.vy, 0); }
 
-    // Counter-phase elastic body heave & pitch bob synchronized to wing position!
-    const heaveAmp = (isHovering ? 0.68 : 0.48) * flapStrength * dr.scale;
+    // Counter-phase elastic body heave & pitch bob synchronized to wingbeat!
+    const heaveAmp = lerp(0.48, 0.74, dr.hoverMix) * flapStrength * dr.scale;
     dr.heaveY = -beat * heaveAmp;
-    dr.pitchBob = Math.cos(p) * (isHovering ? 0.085 : 0.060) * flapStrength;
+    dr.pitchBob = Math.cos(p) * lerp(0.060, 0.095, dr.hoverMix) * flapStrength;
 
-    // Natural pitch angle (nose up when climbing/flaring, nose down when diving)
-    let tgtPitch = clamp(-Math.atan2(dr.vy, Math.max(8.0, horizSpd)), -0.44, 0.48);
+    // Distinct upright body pitch when hovering (with live W/S pitch orientation control!)
+    const flightPitch = clamp(-Math.atan2(dr.vy, Math.max(8.0, horizSpd)), -0.44, 0.48);
+    const hoverPitch = clamp(-0.46 + (dr.hoverPitchOffset || 0), -0.82, 0.35);
+    let tgtPitch = lerp(flightPitch, hoverPitch, dr.hoverMix);
     if ((dr.autoLand || descIn > 0) && dryGround && agl < 5.5) {
-      // Realistic landing flare: nose pitches up slightly to brake before touchdown!
-      tgtPitch = -0.18;
-      dr.fwdSpeed = lerp(dr.fwdSpeed, 3.0, 1.0 - Math.exp(-dt * 3.5));
+      tgtPitch = -0.24;
+      dr.fwdSpeed = lerp(dr.fwdSpeed, 2.2, 1.0 - Math.exp(-dt * 3.5));
     }
     dr.pitch = lerp(dr.pitch, tgtPitch, 1.0 - Math.exp(-dt * 3.8));
 
@@ -6996,7 +7492,7 @@ function updateMountedDragon(dr, dt, nowSec) {
     const gAfter = queryGround(dr.x, dr.z, false);
     const isOverWater = gAfter.y <= WATER_Y + 0.25;
     const minWaterY = WATER_Y + 2.6 * dr.scale;
-    const landY = gAfter.y + 1.15 * dr.scale;
+    const landY = gAfter.y + DRAGON_GROUND_H * dr.scale;
 
     if (isOverWater) {
       if (dr.y < minWaterY) {
@@ -7015,6 +7511,8 @@ function updateMountedDragon(dr, dt, nowSec) {
         dr.fwdSpeed = Math.min(dr.fwdSpeed, 3.0);
         dr.autoLand = false;
         dr.glideManual = false;
+        dr.hoverMode = false;
+        dr.hoverMix = 0.0;
         playDragonLandSound();
         showToast('🛬 Wylądowano! Wciśnij [F]/[R], aby zejść, lub [Spacja], aby znów wystartować');
       } else {
@@ -7029,13 +7527,15 @@ function updateMountedDragon(dr, dt, nowSec) {
   player.z = dr.z;
   player.floor = 0;
 
-  // Fire breath while mounted
+  // Fire breath while mounted (with blinding orange mouth glow!)
   if (dr.fireTimer > 0) {
     dr.fireTimer -= dt;
-    dr.jawAmt = lerp(dr.jawAmt, 1.0, 1.0 - Math.exp(-dt * 8.0));
+    dr.jawAmt = lerp(dr.jawAmt, 1.0, 1.0 - Math.exp(-dt * 9.0));
+    dr.fireGlow = lerp(dr.fireGlow, 1.0, 1.0 - Math.exp(-dt * 12.0));
     spawnDragonFire(dr, dr.fwdSpeed, dt);
   } else {
     dr.jawAmt = lerp(dr.jawAmt, 0.0, 1.0 - Math.exp(-dt * 4.5));
+    dr.fireGlow = lerp(dr.fireGlow, 0.0, 1.0 - Math.exp(-dt * 7.0));
   }
 }
 
@@ -7054,18 +7554,162 @@ function updateDragons(dt, nowSec) {
       continue;
     }
 
-    // 2. Perched / waiting on ground
+    // 2. Perched / waiting on ground: legs planted on ground, head & eyes tracking player, periodic yawn/roar/fire/snap/stretch!
     if (dr.flightState === 'ground') {
-      dr.foldMix = lerp(dr.foldMix, 1.0, 1.0 - Math.exp(-dt * 3.5));
+      dr.hoverMix = lerp(dr.hoverMix, 0.0, 1.0 - Math.exp(-dt * 5.0));
       dr.glideMix = 0.0;
-      dr.pitch = lerp(dr.pitch, 0.0, 1.0 - Math.exp(-dt * 4.0));
-      dr.roll = lerp(dr.roll, 0.0, 1.0 - Math.exp(-dt * 4.0));
-      dr.heaveY = Math.sin(nowSec * 1.6 + i) * 0.06 * dr.scale;
-      dr.pitchBob = Math.sin(nowSec * 1.6 + i - 0.4) * 0.014;
-      dr.tailPhase += 1.15 * dt;
-      dr.jawAmt = lerp(dr.jawAmt, 0.0, 1.0 - Math.exp(-dt * 4.0));
+      dr.roll = lerp(dr.roll, 0.0, 1.0 - Math.exp(-dt * 4.5));
+      dr.tailPhase += 1.25 * dt;
+
+      // Head & eye tracking toward player (or car)
+      const pEyeY = (mode === 'drive') ? (car.y + 1.45) : (player.y + player.eyeH);
+      const dxP = vx - dr.x, dzP = vz - dr.z;
+      const hDistP = Math.hypot(dxP, dzP);
+      const headWorldY = dr.y + 0.72 * dr.scale;
+      const relYaw = wrapAngle(Math.atan2(dxP, dzP) - dr.yaw);
+      const relPitch = -Math.atan2(pEyeY - headWorldY, Math.max(1.8, hDistP));
+
+      // Gently turn body if player circles right behind the perched dragon
+      let turningBody = false;
+      if (hDistP < 26.0 && Math.abs(relYaw) > 1.48 && dr.idleAction === 'none') {
+        const turnDir = relYaw > 0 ? 1 : -1;
+        dr.yaw = wrapAngle(dr.yaw + turnDir * 0.62 * dt);
+        dr.walkPhase += 2.6 * dt;
+        turningBody = true;
+      }
+
+      const tgtTrackYaw = clamp(relYaw, -1.25, 1.25);
+      const tgtTrackPitch = clamp(relPitch, -0.58, 0.52);
+      dr.trackYaw = lerp(dr.trackYaw, tgtTrackYaw, 1.0 - Math.exp(-dt * 4.8));
+      dr.trackPitch = lerp(dr.trackPitch, tgtTrackPitch, 1.0 - Math.exp(-dt * 4.8));
+      // Eyes track even further to lock onto the player!
+      dr.eyeYaw = lerp(dr.eyeYaw, clamp(relYaw - dr.trackYaw, -0.45, 0.45), 1.0 - Math.exp(-dt * 9.0));
+      dr.eyePitch = lerp(dr.eyePitch, clamp(relPitch - dr.trackPitch, -0.35, 0.35), 1.0 - Math.exp(-dt * 9.0));
+
+      // Periodic spontaneous grounded behaviors (yawn, roar, fire, snap, wing_stretch, head_shake)
+      let tgtJaw = 0.0, tgtWingFlare = 0.0, tgtNeckPitch = 0.0, tgtCrouch = 0.0, tgtHeadShake = 0.0, tgtEyeDim = 0.0, tgtFireGlow = 0.0;
+      if (dr.idleAction === 'none') {
+        dr.idleCooldown -= dt * (hDistP < 36.0 ? 1.45 : 0.85);
+        if (dr.idleCooldown <= 0) {
+          // Weighted so fire-breathing happens noticeably often when standing on the ground!
+          const actions = ['fire', 'yawn', 'roar', 'fire', 'snap', 'wing_stretch', 'head_shake'];
+          let pick = actions[Math.floor(Math.random() * actions.length)];
+          if (pick === dr.lastIdleAction) pick = (pick === 'fire') ? 'yawn' : 'fire';
+          dr.idleAction = pick;
+          dr.lastIdleAction = pick;
+          dr.idleTimer = 0.0;
+          dr.snapClickStep = 0;
+          dr.idleDur = pick === 'yawn' ? 3.4 : (pick === 'wing_stretch' ? 3.2 : (pick === 'roar' ? 2.5 : (pick === 'fire' ? 2.8 : (pick === 'head_shake' ? 2.0 : 1.5))));
+          if (pick === 'roar' && hDistP < 120) playDragonRoar(hDistP);
+          if (pick === 'wing_stretch' && hDistP < 55) playWingFlapSound(0.65);
+        }
+      } else {
+        dr.idleTimer += dt;
+        const u = clamp(dr.idleTimer / Math.max(0.1, dr.idleDur), 0, 1);
+        if (dr.idleAction === 'yawn') {
+          const env = Math.sin(u * Math.PI);
+          tgtJaw = Math.pow(env, 0.65) * 1.05;
+          tgtNeckPitch = -0.38 * env; // head tilts back in a big lazy yawn
+          tgtWingFlare = 0.24 * env;
+          tgtEyeDim = 0.65 * env; // half-closed eyes during yawn
+          tgtCrouch = -0.06 * env;
+        } else if (dr.idleAction === 'roar') {
+          const env = Math.sin(u * Math.PI);
+          tgtJaw = clamp(env * 1.25, 0, 1.0);
+          tgtNeckPitch = -0.45 * env;
+          tgtWingFlare = 0.72 * env;
+          tgtCrouch = (u < 0.25) ? 0.22 * (u / 0.25) : 0.22 * (1.0 - (u - 0.25) / 0.75);
+          tgtHeadShake = Math.sin(dr.idleTimer * 26.0) * 0.08 * env;
+          dr.tailPhase += 2.6 * env * dt;
+        } else if (dr.idleAction === 'fire') {
+          if (u < 0.24) {
+            // Inhale, crouch & ignite blazing orange throat glow!
+            const pIn = u / 0.24;
+            tgtCrouch = 0.26 * pIn;
+            tgtNeckPitch = -0.24 * pIn;
+            tgtWingFlare = 0.26 * pIn;
+            tgtJaw = 0.35 * pIn;
+            tgtFireGlow = 0.55 * pIn;
+          } else if (u < 0.86) {
+            // Breathe roaring fiery plume with blinding orange mouth light!
+            tgtCrouch = 0.14;
+            tgtNeckPitch = -0.26;
+            tgtJaw = 1.0;
+            tgtWingFlare = 0.48;
+            tgtFireGlow = 1.0;
+            if (dr.snapClickStep === 0 && hDistP < 120) {
+              playDragonRoar(hDistP * 1.1);
+              dr.snapClickStep = 1;
+            }
+            if (fireParticles.length < 80 && Math.random() < dt * 42.0) {
+              const fyaw = dr.yaw + dr.trackYaw;
+              const fpitch = -0.22; // angle flame safely upward!
+              const fcp = Math.cos(fpitch);
+              const ffx = Math.sin(fyaw) * fcp, ffy = -Math.sin(fpitch), ffz = Math.cos(fyaw) * fcp;
+              const mp = dr.mouthWorldPos;
+              const hasMp = mp && (mp[0] !== 0 || mp[1] !== 0 || mp[2] !== 0);
+              const mx = hasMp ? mp[0] : (dr.x + ffx * 4.4 * dr.scale);
+              const my = hasMp ? mp[1] : (dr.y + 0.9 * dr.scale + ffy * 4.4 * dr.scale);
+              const mz = hasMp ? mp[2] : (dr.z + ffz * 4.4 * dr.scale);
+              fireParticles.push({
+                x: mx, y: my, z: mz,
+                vx: ffx * 19.5 + (Math.random() - 0.5) * 3.2,
+                vy: ffy * 19.5 + (Math.random() - 0.5) * 2.2,
+                vz: ffz * 19.5 + (Math.random() - 0.5) * 3.2,
+                life: 0.0,
+                maxLife: 0.62 + Math.random() * 0.38,
+                sc: (0.46 + Math.random() * 0.35) * dr.scale,
+              });
+            }
+          } else {
+            // Cool down after fire breath
+            const pOut = 1.0 - (u - 0.86) / 0.14;
+            tgtFireGlow = 0.5 * pOut;
+            tgtJaw = 0.3 * pOut;
+          }
+        } else if (dr.idleAction === 'snap') {
+          // 2 quick jaw snaps toward the player!
+          const pulse = Math.abs(Math.sin(u * Math.PI * 2.5));
+          tgtJaw = pulse > 0.45 ? 0.92 : 0.0;
+          tgtNeckPitch = 0.16 * Math.sin(u * Math.PI);
+          tgtCrouch = 0.18 * Math.sin(u * Math.PI);
+          dr.tailPhase += 3.5 * dt;
+          const stepIdx = Math.floor(u * 2.5);
+          if (stepIdx > dr.snapClickStep) {
+            dr.snapClickStep = stepIdx;
+            if (hDistP < 60) playDragonSnapSound(hDistP);
+          }
+        } else if (dr.idleAction === 'wing_stretch') {
+          const env = Math.sin(u * Math.PI);
+          tgtWingFlare = 0.88 * env;
+          tgtCrouch = 0.12 * env;
+          tgtNeckPitch = -0.18 * env;
+          dr.tailPhase += 2.0 * env * dt;
+        } else if (dr.idleAction === 'head_shake') {
+          const env = Math.sin(u * Math.PI);
+          tgtHeadShake = Math.sin(dr.idleTimer * 22.0) * 0.36 * env;
+          tgtWingFlare = 0.18 * env;
+        }
+        if (dr.idleTimer >= dr.idleDur) {
+          dr.idleAction = 'none';
+          dr.idleCooldown = 4.5 + Math.random() * 5.0;
+        }
+      }
+
+      dr.idleWingFlare = lerp(dr.idleWingFlare, tgtWingFlare, 1.0 - Math.exp(-dt * 5.5));
+      dr.idleNeckPitch = lerp(dr.idleNeckPitch, tgtNeckPitch, 1.0 - Math.exp(-dt * 6.5));
+      dr.idleHeadShake = lerp(dr.idleHeadShake, tgtHeadShake, 1.0 - Math.exp(-dt * 14.0));
+      dr.idleEyeDim = lerp(dr.idleEyeDim, tgtEyeDim, 1.0 - Math.exp(-dt * 6.0));
+      dr.crouchAmt = lerp(dr.crouchAmt, tgtCrouch, 1.0 - Math.exp(-dt * 6.5));
+      dr.jawAmt = lerp(dr.jawAmt, tgtJaw, 1.0 - Math.exp(-dt * 12.0));
+      dr.fireGlow = lerp(dr.fireGlow || 0, tgtFireGlow, 1.0 - Math.exp(-dt * 14.0));
+
+      dr.foldMix = lerp(dr.foldMix, clamp(1.0 - dr.idleWingFlare * 0.92, 0.08, 1.0), 1.0 - Math.exp(-dt * 5.0));
+      dr.pitch = lerp(dr.pitch, dr.crouchAmt * 0.16, 1.0 - Math.exp(-dt * 5.0));
+      dr.heaveY = Math.sin(nowSec * 1.65 + i) * 0.045 * dr.scale - dr.crouchAmt * 0.24 * dr.scale + (turningBody ? Math.abs(Math.sin(dr.walkPhase)) * 0.04 * dr.scale : 0);
+      dr.pitchBob = Math.sin(nowSec * 1.65 + i - 0.4) * 0.012;
       const gGround = queryGround(dr.x, dr.z, false);
-      dr.y = Math.max(gGround.y, WATER_Y + 0.2) + 1.15 * dr.scale;
+      dr.y = Math.max(gGround.y, WATER_Y + 0.2) + DRAGON_GROUND_H * dr.scale;
       continue;
     }
 
@@ -7187,6 +7831,7 @@ function updateDragons(dt, nowSec) {
     if (dr.fireTimer > 0) {
       dr.fireTimer -= dt;
       dr.jawAmt = lerp(dr.jawAmt, 1.0, 1.0 - Math.exp(-dt * 8.0));
+      dr.fireGlow = lerp(dr.fireGlow || 0, 1.0, 1.0 - Math.exp(-dt * 12.0));
       if (fireParticles.length < 52 && Math.random() < dt * 28.0) {
         const fx = Math.sin(dr.yaw) * cp, fy = -Math.sin(dr.pitch), fz = Math.cos(dr.yaw) * cp;
         const mouthDist = 4.65 * dr.scale;
@@ -7204,6 +7849,7 @@ function updateDragons(dt, nowSec) {
       }
     } else {
       dr.jawAmt = lerp(dr.jawAmt, 0.0, 1.0 - Math.exp(-dt * 4.5));
+      dr.fireGlow = lerp(dr.fireGlow || 0, 0.0, 1.0 - Math.exp(-dt * 6.5));
     }
 
   }
@@ -7233,6 +7879,8 @@ function renderDragon(dr, passGlass, camX = 0, camZ = 0, maxDist = 280.0) {
   const s = dr.scale;
   const gMix = dr.glideMix;
   const fMix = dr.foldMix || 0.0;
+  const hMix = dr.hoverMix || 0.0;
+  const isGroundedPose = (dr.flightState === 'ground') ? 1.0 : fMix;
   const p = dr.flapPhase;
   // Asymmetric aerodynamic wingbeat: crisp power downstroke, swept upstroke
   const beat = Math.sin(p) + 0.18 * Math.sin(2.0 * p);
@@ -7256,59 +7904,134 @@ function renderDragon(dr, passGlass, camX = 0, camZ = 0, maxDist = 280.0) {
   const tR = dr.tint[0], tG = dr.tint[1], tB = dr.tint[2];
 
   if (!passGlass) {
-    // 1. Torso
-    drawBuf(dragonBuf.body, mBase, 0, 0, 0, tR, tG, tB);
+    // 1. Torso: on ground use bodyGrounded (no tucked flight legs); in air use body (tucked legs close to body only!)
+    const onGroundLegs = (dr.flightState === 'ground');
+    drawBuf(onGroundLegs ? (dragonBuf.bodyGrounded || dragonBuf.body) : dragonBuf.body, mBase, 0, 0, 0, tR, tG, tB);
+    if (dragonBuf.bodyDetail) drawBuf(dragonBuf.bodyDetail, mBase, 0, 0, 0, tR, tG, tB);
 
-    // 2. Articulated 2-segment neck + head + glowing eyes + hinged jaw
-    const neckPitchFlight = -0.10 - dr.pitch * 0.35 + Math.sin(p) * 0.055 * (1.0 - gMix);
-    const neckPitch1 = lerp(neckPitchFlight, -0.28 + Math.sin(dr.tailPhase * 0.7) * 0.03, fMix);
-    const neckYaw1 = lerp(clamp(-dr.roll * 0.32, -0.28, 0.28), Math.sin(dr.tailPhase * 0.5) * 0.14, fMix);
+    // 1b. Articulated 4 Standing/Walking Legs + 3-Clawed Feet (visible ONLY when grounded!)
+    if (onGroundLegs && dragonBuf.legUpper && dragonBuf.legLower && dragonBuf.foot) {
+      const legMounts = [
+        { x:  0.54, y: -0.04, z:  0.88, phase: 0.0, front: true },
+        { x: -0.54, y: -0.04, z:  0.88, phase: Math.PI, front: true },
+        { x:  0.56, y: -0.06, z: -1.24, phase: Math.PI, front: false },
+        { x: -0.56, y: -0.06, z: -1.24, phase: 0.0, front: false },
+      ];
+      const crouch = dr.crouchAmt || 0.0;
+      const walkSwing = (Math.abs(dr.fwdSpeed) > 0.08) ? 0.34 : 0.0;
+      for (const lm of legMounts) {
+        const gait = Math.sin((dr.walkPhase || 0) + lm.phase) * walkSwing;
+        const lift = Math.max(0, Math.cos((dr.walkPhase || 0) + lm.phase)) * walkSwing * 0.45;
+        // Grounded standing/walking angles (claws planted flush on ground at Y = -1.28!)
+        const hipAng = (lm.front ? -0.10 : 0.14) + crouch * 0.52 + gait;
+        const kneeAng = (lm.front ? 0.18 : -0.24) - crouch * 0.95 - lift;
+        const ankleAng = -(hipAng + kneeAng) - (dr.pitch + pitchBob); // keep claws flat on the ground!
+
+        const mHip = mat4Mul(mBase, mat4Mul(mat4T(lm.x, lm.y, lm.z), mat4RX(hipAng)));
+        drawBuf(dragonBuf.legUpper, mHip, 0, 0, 0, tR, tG, tB);
+        const mKnee = mat4Mul(mHip, mat4Mul(mat4T(0, -0.56, 0), mat4RX(kneeAng)));
+        drawBuf(dragonBuf.legLower, mKnee, 0, 0, 0, tR, tG, tB);
+        const mFoot = mat4Mul(mKnee, mat4Mul(mat4T(0, -0.54, 0), mat4RX(ankleAng)));
+        drawBuf(dragonBuf.foot, mFoot, 0, 0, 0, tR, tG, tB);
+      }
+    }
+
+    // 2. Articulated 2-segment neck + head + player-tracking glowing eyes + hinged jaw
+    const trkYaw = (dr.trackYaw || 0.0) * isGroundedPose;
+    const trkPitch = (dr.trackPitch || 0.0) * isGroundedPose;
+    const idlNeckP = (dr.idleNeckPitch || 0.0) * isGroundedPose;
+    const idlShake = (dr.idleHeadShake || 0.0) * isGroundedPose;
+
+    // In hover, neck arches forward in an S-curve so the head stays level despite upright torso!
+    const neckPitchFlight = -0.10 - dr.pitch * 0.35 + Math.sin(p) * 0.055 * (1.0 - gMix) + hMix * 0.22;
+    const neckPitch1 = lerp(neckPitchFlight, -0.26 + trkPitch * 0.35 + idlNeckP * 0.65 + Math.sin(dr.tailPhase * 0.7) * 0.025, isGroundedPose);
+    const neckYaw1 = lerp(clamp(-dr.roll * 0.32, -0.28, 0.28), trkYaw * 0.38 + idlShake * 0.45, isGroundedPose);
     const mN1 = mat4Mul(mBase, mat4Mul(mat4T(0, 0.26, 1.48), mat4Mul(mat4RY(neckYaw1), mat4RX(neckPitch1))));
     drawBuf(dragonBuf.neck1, mN1, 0, 0, 0, tR, tG, tB);
+    if (dragonBuf.neckDetail) drawBuf(dragonBuf.neckDetail, mN1, 0, 0, 0, tR, tG, tB);
 
-    const neckPitch2 = 0.08 + Math.sin(p - 0.7) * 0.06 * (1.0 - gMix);
-    const mN2 = mat4Mul(mN1, mat4Mul(mat4T(0, 0.30, 1.12), mat4Mul(mat4RY(neckYaw1 * 0.8), mat4RX(neckPitch2))));
+    const neckPitch2 = lerp(0.08 + Math.sin(p - 0.7) * 0.06 * (1.0 - gMix) + hMix * 0.16, 0.12 + trkPitch * 0.35 + idlNeckP * 0.35, isGroundedPose);
+    const neckYaw2 = lerp(neckYaw1 * 0.8, trkYaw * 0.34 + idlShake * 0.65, isGroundedPose);
+    const mN2 = mat4Mul(mN1, mat4Mul(mat4T(0, 0.30, 1.12), mat4Mul(mat4RY(neckYaw2), mat4RX(neckPitch2))));
     drawBuf(dragonBuf.neck2, mN2, 0, 0, 0, tR, tG, tB);
+    if (dragonBuf.neckDetail) drawBuf(dragonBuf.neckDetail, mat4Mul(mN2, mat4S(0.76)), 0, 0, 0, tR, tG, tB);
 
-    const mHead = mat4Mul(mN2, mat4Mul(mat4T(0, 0.08, 0.98), mat4RX(0.05 - dr.jawAmt * 0.14)));
-    drawBuf(dragonBuf.head, mHead, 0, 0, 0, tR, tG, tB);
-    // Luminous golden eyes (stronger glow at dusk/evening!)
-    const eyeGlow = getCurrentTimeState().headlight ? 0.85 : 0.35;
-    drawBuf(dragonBuf.eyes, mHead, eyeGlow, eyeGlow * 0.72, 0.08, 1, 1, 1);
+    const headYaw = lerp(0.0, trkYaw * 0.28 + idlShake, isGroundedPose);
+    const headPitch = lerp(0.05 - dr.jawAmt * 0.14, 0.06 + trkPitch * 0.30 - dr.jawAmt * 0.14, isGroundedPose);
+    const mHead = mat4Mul(mN2, mat4Mul(mat4T(0, 0.08, 0.98), mat4Mul(mat4RY(headYaw), mat4RX(headPitch))));
 
-    const mJaw = mat4Mul(mHead, mat4Mul(mat4T(0, -0.08, 0.15), mat4RX(0.06 + dr.jawAmt * 0.56)));
-    drawBuf(dragonBuf.jaw, mJaw, 0, 0, 0, tR, tG, tB);
+    // Record exact world-space mouth coordinates for blinding fire light & flame origin!
+    const mMouth = mat4Mul(mHead, mat4T(0, -0.04, 0.68));
+    dr.mouthWorldPos = [mMouth[12], mMouth[13], mMouth[14]];
+    const fg = dr.fireGlow || 0.0;
 
-    // 3. Multi-jointed Bat-Like Wings (Inner Arm + Lagged Whipping Outer Wing + Ground Folding!)
+    // Fiery inner glow on head & jaw whenever breathing fire!
+    drawBuf(dragonBuf.head, mHead, fg * 0.65, fg * 0.26, fg * 0.02, tR, tG, tB);
+    if (dragonBuf.headDetail) drawBuf(dragonBuf.headDetail, mHead, fg * 0.45, fg * 0.18, fg * 0.02, 1, 1, 1);
+
+    // Luminous golden eyes actively tracking the player (flare brighter when breathing fire!)
+    const eyeGlow = (getCurrentTimeState().headlight ? 0.85 : 0.38) * (1.0 - (dr.idleEyeDim || 0.0)) + fg * 0.65;
+    const eyeTrackMat = mat4Mul(mHead, mat4Mul(mat4T((dr.eyeYaw || 0) * 0.055, -(dr.eyePitch || 0) * 0.035, 0.015), mat4RY((dr.eyeYaw || 0) * 0.22)));
+    drawBuf(dragonBuf.eyes, eyeTrackMat, eyeGlow, eyeGlow * 0.72, 0.08, 1, 1, 1);
+
+    const mJaw = mat4Mul(mHead, mat4Mul(mat4T(0, -0.08, 0.15), mat4RX(0.06 + dr.jawAmt * 0.58)));
+    drawBuf(dragonBuf.jaw, mJaw, fg * 0.95, fg * 0.42, fg * 0.04, tR, tG, tB);
+    if (dragonBuf.jawDetail) drawBuf(dragonBuf.jawDetail, mJaw, fg * 0.95, fg * 0.42, fg * 0.04, 1, 1, 1);
+
+    // 3. Multi-jointed Bat-Like Wings (Cruising vs Deep Rowing Hover vs Ground Folded/Flaring!)
     const glideDihedral = 0.16 + Math.sin(dr.tailPhase * 0.45) * 0.04;
-    const airInner = lerp(beat * 0.66, glideDihedral, gMix);
-    const airOuter = lerp(beatLag * 0.72 - 0.12, -0.08 + Math.sin(dr.tailPhase * 0.45 - 0.6) * 0.05, gMix);
-    const airSweep = lerp(Math.cos(p) * 0.16, -0.10 - dr.swoopDepth * 0.28, gMix);
-    const innerFlap = lerp(airInner, 0.32 + Math.sin(dr.tailPhase * 0.6) * 0.03, fMix);
-    const outerFlap = lerp(airOuter, -1.32, fMix);
-    const wingSweep = lerp(airSweep, -0.82, fMix);
+    const cruiseInner = lerp(beat * 0.66, glideDihedral, gMix);
+    const cruiseOuter = lerp(beatLag * 0.72 - 0.12, -0.08 + Math.sin(dr.tailPhase * 0.45 - 0.6) * 0.05, gMix);
+    const cruiseSweep = lerp(Math.cos(p) * 0.16, -0.10 - dr.swoopDepth * 0.28, gMix);
+
+    // Distinct Hover Wingbeat: steeper vertical stroke + strong forward-backward cupping/rowing sweep!
+    const hoverInner = beat * 0.86 + 0.14;
+    const hoverOuter = beatLag * 0.88 - 0.06;
+    const hoverSweep = Math.cos(p) * 0.46 + 0.20;
+
+    const airInner = lerp(cruiseInner, hoverInner, hMix);
+    const airOuter = lerp(cruiseOuter, hoverOuter, hMix);
+    const airSweep = lerp(cruiseSweep, hoverSweep, hMix);
+
+    // Grounded wing pose (folded neatly, or flaring dramatically during yawn/roar/stretch!)
+    const flare = (dr.idleWingFlare || 0.0) * isGroundedPose;
+    const groundInner = lerp(0.32 + Math.sin(dr.tailPhase * 0.6) * 0.025, 0.48 + Math.sin(dr.tailPhase * 2.0) * 0.06, flare);
+    const groundOuter = lerp(-1.32, -0.18, flare);
+    const groundSweep = lerp(-0.82, -0.08, flare);
+
+    const innerFlap = lerp(airInner, groundInner, fMix);
+    const outerFlap = lerp(airOuter, groundOuter, fMix);
+    const wingSweep = lerp(airSweep, groundSweep, fMix);
 
     // Left Wing (+X): +RZ lifts up, -RY sweeps back
     const mWL1 = mat4Mul(mBase, mat4Mul(mat4T(0.55, 0.24, 0.55), mat4Mul(mat4RY(-wingSweep), mat4RZ(innerFlap))));
     drawBuf(dragonBuf.wingInnerL, mWL1, 0, 0, 0, tR, tG, tB);
+    if (dragonBuf.wingInnerDetailL) drawBuf(dragonBuf.wingInnerDetailL, mWL1, 0, 0, 0, tR, tG, tB);
     const mWL2 = mat4Mul(mWL1, mat4Mul(mat4T(3.05, 0.08, 0.52), mat4RZ(outerFlap)));
     drawBuf(dragonBuf.wingOuterL, mWL2, 0, 0, 0, tR, tG, tB);
+    if (dragonBuf.wingOuterDetailL) drawBuf(dragonBuf.wingOuterDetailL, mWL2, 0, 0, 0, tR, tG, tB);
 
     // Right Wing (-X): -RZ lifts up, +RY sweeps back
     const mWR1 = mat4Mul(mBase, mat4Mul(mat4T(-0.55, 0.24, 0.55), mat4Mul(mat4RY(wingSweep), mat4RZ(-innerFlap))));
     drawBuf(dragonBuf.wingInnerR, mWR1, 0, 0, 0, tR, tG, tB);
+    if (dragonBuf.wingInnerDetailR) drawBuf(dragonBuf.wingInnerDetailR, mWR1, 0, 0, 0, tR, tG, tB);
     const mWR2 = mat4Mul(mWR1, mat4Mul(mat4T(-3.05, 0.08, 0.52), mat4RZ(-outerFlap)));
     drawBuf(dragonBuf.wingOuterR, mWR2, 0, 0, 0, tR, tG, tB);
+    if (dragonBuf.wingOuterDetailR) drawBuf(dragonBuf.wingOuterDetailR, mWR2, 0, 0, 0, tR, tG, tB);
 
-    // 4. 4-Segment Sinuous Undulating Tail
+    // 4. 4-Segment Sinuous Undulating Tail (drops downward as pendulum in hover, rests gently near ground when landed!)
     const tailLen = [1.32, 1.27, 1.22];
     const tailBufs = [dragonBuf.tail1, dragonBuf.tail2, dragonBuf.tail3, dragonBuf.tail4];
     let mT = mat4Mul(mBase, mat4T(0, 0.04, -2.08));
     for (let si = 0; si < 4; si++) {
-      const waveY = Math.sin(dr.tailPhase - si * 0.85) * (0.11 + si * 0.04) - dr.roll * 0.16;
-      const waveX = Math.cos(dr.tailPhase * 0.85 - si * 0.75) * (0.06 + si * 0.025);
+      const waveY = Math.sin(dr.tailPhase - si * 0.85) * (0.11 + si * 0.04 + hMix * 0.06) - dr.roll * 0.16;
+      const hoverDrop = (si === 0 ? 0.44 : (si === 1 ? 0.24 : 0.08)) * hMix;
+      const groundRest = (si === 0 ? 0.22 : (si === 1 ? 0.08 : -0.10)) * isGroundedPose;
+      const waveX = Math.cos(dr.tailPhase * 0.85 - si * 0.75) * (0.06 + si * 0.025) + hoverDrop + groundRest;
       mT = mat4Mul(mT, mat4Mul(mat4RY(waveY), mat4RX(waveX)));
       drawBuf(tailBufs[si], mT, 0, 0, 0, tR, tG, tB);
+      if (si < 3 && dragonBuf.tailSegDetail) drawBuf(dragonBuf.tailSegDetail, mat4Mul(mT, mat4S(1.0 - si * 0.16)), 0, 0, 0, tR, tG, tB);
+      if (si === 3 && dragonBuf.tailTipDetail) drawBuf(dragonBuf.tailTipDetail, mT, 0, 0, 0, tR, tG, tB);
       if (si < 3) mT = mat4Mul(mT, mat4T(0, 0, -tailLen[si]));
     }
   } else {
@@ -7422,15 +8145,33 @@ function renderVaporFireplace(eye, tSec) {
 }
 
 function renderDragonFire() {
+  const tNow = performance.now() * 0.001;
+  // Blinding 3-layer incandescent orange-white mouth light flare (additive blending!)
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  for (const dr of dragons) {
+    const fg = dr.fireGlow || 0.0;
+    if (fg <= 0.03 || !dr.mouthWorldPos) continue;
+    const [mx, my, mz] = dr.mouthWorldPos;
+    const flick = 0.88 + 0.16 * Math.sin(tNow * 31.0 + dr.scale * 5.0) + 0.09 * Math.cos(tNow * 53.0);
+    const s = dr.scale * (0.75 + 0.35 * fg) * flick;
+    // 1. White-hot blinding core inside open mouth
+    drawBuf(dragonBuf.fire, mat4Mul(mat4T(mx, my, mz), mat4S(0.62 * s)), 2.2 * fg, 1.95 * fg, 1.45 * fg, 1.0, 0.96, 0.85);
+    // 2. Intense blazing orange inner flare
+    drawBuf(dragonBuf.fire, mat4Mul(mat4T(mx, my, mz), mat4S(1.45 * s)), 1.9 * fg, 0.88 * fg, 0.12 * fg, 1.0, 0.60, 0.10);
+    // 3. Wide blinding orange glare halo
+    drawBuf(dragonBuf.fire, mat4Mul(mat4T(mx, my, mz), mat4S(2.75 * s)), 1.25 * fg, 0.44 * fg, 0.04 * fg, 1.0, 0.42, 0.04);
+  }
+  // Fire breath particles (blazing orange-gold additive glow)
   for (const p of fireParticles) {
     const u = p.life / p.maxLife;
-    const sc = p.sc * (0.65 + u * 2.2);
+    const sc = p.sc * (0.68 + u * 2.25);
     const m = mat4Mul(mat4T(p.x, p.y, p.z), mat4S(sc));
-    const emR = 1.0 - u * 0.45;
-    const emG = Math.max(0.0, 0.72 - u * 0.85);
-    const emB = Math.max(0.0, 0.25 - u * 0.65);
-    drawBuf(dragonBuf.fire, m, emR, emG, emB, 1.0, 0.85 - u * 0.5, 0.3);
+    const emR = (1.35 - u * 0.65);
+    const emG = Math.max(0.0, 0.92 - u * 0.98);
+    const emB = Math.max(0.0, 0.34 - u * 0.72);
+    drawBuf(dragonBuf.fire, m, emR, emG, emB, 1.0, 0.88 - u * 0.5, 0.3);
   }
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 }
 
 // ===================== WILD DEER AI, FLEEING & BOUNDING PHYSICS =====================
@@ -9037,6 +9778,22 @@ function frame(now) {
   const cfx = Math.sin(car.yaw), cfz = Math.cos(car.yaw);
   gl.uniform3f(loc.uHeadPos, car.x + cfx * car.headPosZ, car.y + car.headPosY, car.z + cfz * car.headPosZ);
   gl.uniform3f(loc.uHeadFwd, cfx, -0.10 - Math.sin(car.pitch), cfz);
+  // Upload blinding dynamic orange light from the nearest fire-breathing dragon's mouth!
+  let fireLX = 0, fireLY = 0, fireLZ = 0, fireLInt = 0, bestFireScore = 0;
+  for (const dr of dragons) {
+    const fg = dr.fireGlow || 0.0;
+    if (fg <= 0.02 || !dr.mouthWorldPos) continue;
+    const [mx, my, mz] = dr.mouthWorldPos;
+    const dist = Math.hypot(mx - eye[0], my - eye[1], mz - eye[2]);
+    const score = fg / (1.0 + dist * 0.03);
+    if (score > bestFireScore) {
+      bestFireScore = score;
+      const flick = 0.88 + 0.16 * Math.sin(timeSec * 33.0) + 0.10 * Math.cos(timeSec * 57.0);
+      fireLX = mx; fireLY = my; fireLZ = mz;
+      fireLInt = fg * flick;
+    }
+  }
+  gl.uniform4f(loc.uDragonFirePos, fireLX, fireLY, fireLZ, fireLInt);
   gl.uniform1f(loc.uShadowStrength, shadowActive ? tm.shadowStrength : 0.0);
   gl.uniform1f(loc.uShadowTexel, 1.0 / SHADOW_SIZE);
   gl.uniform1f(loc.uShadowQuality, shadowQuality);
@@ -9151,7 +9908,7 @@ function frame(now) {
       pBox.style.display = 'none';
       const dr = mountedDragon;
       const gCur = queryGround(dr.x, dr.z, false);
-      const agl = Math.max(0, Math.round(dr.y - (Math.max(gCur.y, WATER_Y) + 1.15 * dr.scale)));
+      const agl = Math.max(0, Math.round(dr.y - (Math.max(gCur.y, WATER_Y) + DRAGON_GROUND_H * dr.scale)));
       const kmh = Math.round(Math.abs(dr.fwdSpeed) * 3.6);
       document.getElementById('drgSpdVal').textContent = kmh;
       document.getElementById('drgAltVal').textContent = agl;
@@ -9163,6 +9920,8 @@ function frame(now) {
         sp.textContent = 'LĄDOWANIE'; sp.className = 'air';
       } else if (dr.flightState === 'takeoff') {
         sp.textContent = 'START'; sp.className = 'air';
+      } else if (dr.hoverMode || dr.hoverMix > 0.65) {
+        sp.textContent = 'ZAWIS'; sp.className = 'glide';
       } else if (dr.glideMix > 0.55) {
         sp.textContent = 'SZYBOWANIE'; sp.className = 'glide';
       } else {
@@ -9173,6 +9932,7 @@ function frame(now) {
       const tFlap = document.getElementById('tagDrgFlap');
       tFlap.textContent = dr.flightState === 'ground' ? 'START [SPACJA]' : 'WZLOT [SPACJA]';
       tFlap.className = 'car-tag' + (dr.wingLiftPulse > 0.35 ? ' lit-g' : '');
+      document.getElementById('tagDrgHover').className = 'car-tag' + (dr.hoverMode || dr.hoverMix > 0.65 ? ' lit-g' : '');
       document.getElementById('tagDrgGlide').className = 'car-tag' + (dr.glideMix > 0.5 ? ' lit-b' : '');
       document.getElementById('tagDrgLand').className = 'car-tag' + (dr.autoLand ? ' lit-a' : '');
       document.getElementById('tagDrgFire').className = 'car-tag' + (dr.fireTimer > 0 ? ' lit' : '');
