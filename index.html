@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v38 — Interaktywna Gra 3D (Smok: Przepustnica, Poprawny Roll, Panel HUD + Auta)</title>
+<title>Radziejewo 3D v39 — Interaktywna Gra 3D (Smok: 2 Joysticki Lotu, Głowa 360°, Przepustnica &amp; Roll + Auta)</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -424,6 +424,64 @@
   }
   #btnToggleHud:hover { background: rgba(30, 41, 59, 0.94); border-color: rgba(56, 189, 248, 0.65); transform: translateY(-1px); }
 
+  /* Dual Dragon Flight Joysticks (Left = Throttle + Roll, Right = Head Pitch + Yaw) */
+  #dragonSticks {
+    display: none; position: fixed; inset: 0; pointer-events: none; z-index: 32;
+  }
+  #dragonSticks.active { display: block; }
+  .drg-stick-wrap {
+    position: fixed; bottom: 62px; display: flex; flex-direction: column; align-items: center; gap: 5px;
+    pointer-events: auto; touch-action: none; user-select: none;
+  }
+  #drgStickWrapL { left: 20px; }
+  #drgStickWrapR { right: 20px; }
+  .drg-stick-title {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase;
+    color: #e2e8f0; background: rgba(15, 23, 42, 0.78); padding: 2px 8px; border-radius: 99px;
+    border: 1px solid rgba(148, 163, 184, 0.35); backdrop-filter: blur(6px);
+  }
+  .drg-stick-pad {
+    position: relative; width: 132px; height: 132px; border-radius: 50%;
+    background: radial-gradient(circle at center, rgba(30, 41, 59, 0.62) 0%, rgba(15, 23, 42, 0.80) 100%);
+    border: 2px solid rgba(148, 163, 184, 0.38);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 0 16px rgba(56, 189, 248, 0.12);
+    backdrop-filter: blur(6px); cursor: grab; touch-action: none;
+  }
+  .drg-stick-pad:active { cursor: grabbing; }
+  .drg-stick-pad::before, .drg-stick-pad::after {
+    content: ''; position: absolute; background: rgba(148, 163, 184, 0.22); pointer-events: none;
+  }
+  .drg-stick-pad::before { left: 50%; top: 14px; bottom: 14px; width: 1px; transform: translateX(-50%); }
+  .drg-stick-pad::after { top: 50%; left: 14px; right: 14px; height: 1px; transform: translateY(-50%); }
+  .stick-lbl {
+    position: absolute; font-size: 8.5px; font-weight: 800; color: rgba(203, 213, 225, 0.78);
+    pointer-events: none; letter-spacing: 0.3px; text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+  }
+  .stick-lbl.top { top: 6px; left: 50%; transform: translateX(-50%); }
+  .stick-lbl.bot { bottom: 6px; left: 50%; transform: translateX(-50%); }
+  .stick-lbl.lft { left: 7px; top: 50%; transform: translateY(-50%); }
+  .stick-lbl.rgt { right: 7px; top: 50%; transform: translateY(-50%); }
+  .drg-stick-knob {
+    position: absolute; left: 50%; top: 50%; width: 46px; height: 46px;
+    margin-left: -23px; margin-top: -23px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.88);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); pointer-events: none;
+    transition: box-shadow 0.12s;
+  }
+  #drgKnobL {
+    background: radial-gradient(circle at 35% 35%, #7dd3fc, #0284c7 65%, #0369a1);
+  }
+  #drgKnobR {
+    background: radial-gradient(circle at 35% 35%, #fde68a, #f59e0b 65%, #b45309);
+  }
+  @media (max-width: 720px) {
+    .drg-stick-wrap { bottom: 56px; }
+    #drgStickWrapL { left: 10px; }
+    #drgStickWrapR { right: 10px; }
+    .drg-stick-pad { width: 112px; height: 112px; }
+    .drg-stick-knob { width: 40px; height: 40px; margin-left: -20px; margin-top: -20px; }
+  }
+
   /* Mobile / Touch Controls */
   #touchControls { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 25; }
   #touchControls.enabled { display: block; }
@@ -587,6 +645,7 @@
       <div><kbd>W</kbd><kbd>S</kbd> płynna prędkość (i amplituda skrzydeł) • <kbd>Shift</kbd> sprint • <kbd>A</kbd><kbd>D</kbd> skręt</div>
       <div><kbd>Q</kbd>/<kbd>,</kbd> przechył (roll) w lewo • <kbd>.</kbd> przechył w prawo • <kbd>Mysz</kbd> kamera 360° • <kbd>C</kbd> tryb kamery</div>
       <div><kbd>V</kbd> pionowy start / zawis (<kbd>A</kbd><kbd>D</kbd>/<kbd>W</kbd><kbd>S</kbd> orientacja) • <kbd>G</kbd> szybowanie • <kbd>X</kbd> ogień</div>
+      <div><b>2 Joysticki (ekran / pad):</b> Lewy = Ciąg + Roll • Prawy = Głowa (góra/dół/lewo/prawo)</div>
       <div><kbd>ESC</kbd> pomiń pokazowy 1. start • <kbd>F</kbd>/<kbd>R</kbd> zejdź ze smoka</div>
       <h4>Auta (Tesla X &amp; Audi A4 B8)</h4>
       <div><kbd>W</kbd><kbd>S</kbd> gaz/wstecz • <kbd>A</kbd><kbd>D</kbd> skręt • <kbd>Shift</kbd> Sport/Plaid</div>
@@ -662,6 +721,30 @@
         <span id="tagDrgGlide" class="car-tag">SZYB. [G]</span>
         <span id="tagDrgFire" class="car-tag">OGIEŃ [X]</span>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Dual Flight Joysticks for Dragon Flight (Touch + Mouse + Gamepad) -->
+<div id="dragonSticks">
+  <div class="drg-stick-wrap" id="drgStickWrapL">
+    <div class="drg-stick-title">CIĄG &amp; ROLL</div>
+    <div class="drg-stick-pad" id="drgStickL" title="Lewy joystick: Góra/Dół = Przepustnica, Lewo/Prawo = Roll">
+      <span class="stick-lbl top">▲ CIĄG+</span>
+      <span class="stick-lbl bot">▼ CIĄG−</span>
+      <span class="stick-lbl lft">◀ ROLL</span>
+      <span class="stick-lbl rgt">ROLL ▶</span>
+      <div class="drg-stick-knob" id="drgKnobL"></div>
+    </div>
+  </div>
+  <div class="drg-stick-wrap" id="drgStickWrapR">
+    <div class="drg-stick-title">GŁOWA &amp; KIERUNEK</div>
+    <div class="drg-stick-pad" id="drgStickR" title="Prawy joystick: Kieruj głowę smoka Góra/Dół/Lewo/Prawo">
+      <span class="stick-lbl top">▲ GÓRA</span>
+      <span class="stick-lbl bot">▼ DÓŁ</span>
+      <span class="stick-lbl lft">◀ LEWO</span>
+      <span class="stick-lbl rgt">PRAWO ▶</span>
+      <div class="drg-stick-knob" id="drgKnobR"></div>
     </div>
   </div>
 </div>
@@ -5462,6 +5545,93 @@ window.addEventListener('touchend', e => {
   }
 });
 
+// Dual Dragon Flight Joysticks (Left = Throttle + Roll, Right = Head Up/Down/Left/Right)
+let drgJoyLX = 0, drgJoyLY = 0; // Left stick: X = roll (-1 left, +1 right), Y = throttle (+1 more, -1 less)
+let drgJoyRX = 0, drgJoyRY = 0; // Right stick: X = head/yaw (-1 left, +1 right), Y = head/pitch (+1 up, -1 down)
+const drgStickL = document.getElementById('drgStickL');
+const drgKnobL = document.getElementById('drgKnobL');
+const drgStickR = document.getElementById('drgStickR');
+const drgKnobR = document.getElementById('drgKnobR');
+let drgTouchIdL = null, drgTouchIdR = null;
+let drgMouseSide = null; // 'L' | 'R' | null
+
+function setDrgStickVisual(knob, nx, ny, pad) {
+  if (!knob || !pad) return;
+  const maxR = (pad.clientWidth || 132) * 0.34;
+  knob.style.transform = `translate(${(nx * maxR).toFixed(1)}px, ${(-ny * maxR).toFixed(1)}px)`;
+}
+function updateDrgStickFromPoint(side, cxClient, cyClient) {
+  const pad = side === 'L' ? drgStickL : drgStickR;
+  const knob = side === 'L' ? drgKnobL : drgKnobR;
+  const rect = pad.getBoundingClientRect();
+  const cx = rect.left + rect.width * 0.5;
+  const cy = rect.top + rect.height * 0.5;
+  const maxR = rect.width * 0.36;
+  let dx = cxClient - cx, dy = cyClient - cy;
+  const d = Math.hypot(dx, dy);
+  if (d > maxR) { dx = dx / d * maxR; dy = dy / d * maxR; }
+  const nx = clamp(dx / maxR, -1, 1);
+  const ny = clamp(-dy / maxR, -1, 1); // +1 up, -1 down
+  if (side === 'L') { drgJoyLX = nx; drgJoyLY = ny; }
+  else { drgJoyRX = nx; drgJoyRY = ny; }
+  setDrgStickVisual(knob, nx, ny, pad);
+}
+function resetDrgStick(side) {
+  if (side === 'L') { drgJoyLX = 0; drgJoyLY = 0; setDrgStickVisual(drgKnobL, 0, 0, drgStickL); }
+  else { drgJoyRX = 0; drgJoyRY = 0; setDrgStickVisual(drgKnobR, 0, 0, drgStickR); }
+}
+
+if (drgStickL && drgStickR) {
+  drgStickL.addEventListener('touchstart', e => {
+    e.preventDefault(); e.stopPropagation(); initAudio();
+    const t = e.changedTouches[0];
+    drgTouchIdL = t.identifier;
+    updateDrgStickFromPoint('L', t.clientX, t.clientY);
+  }, { passive: false });
+  drgStickR.addEventListener('touchstart', e => {
+    e.preventDefault(); e.stopPropagation(); initAudio();
+    const t = e.changedTouches[0];
+    drgTouchIdR = t.identifier;
+    updateDrgStickFromPoint('R', t.clientX, t.clientY);
+  }, { passive: false });
+
+  drgStickL.addEventListener('mousedown', e => {
+    e.preventDefault(); e.stopPropagation(); initAudio();
+    drgMouseSide = 'L';
+    updateDrgStickFromPoint('L', e.clientX, e.clientY);
+  });
+  drgStickR.addEventListener('mousedown', e => {
+    e.preventDefault(); e.stopPropagation(); initAudio();
+    drgMouseSide = 'R';
+    updateDrgStickFromPoint('R', e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (drgMouseSide) updateDrgStickFromPoint(drgMouseSide, e.clientX, e.clientY);
+  });
+  window.addEventListener('mouseup', () => {
+    if (drgMouseSide) { resetDrgStick(drgMouseSide); drgMouseSide = null; }
+  });
+  window.addEventListener('touchmove', e => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === drgTouchIdL) updateDrgStickFromPoint('L', t.clientX, t.clientY);
+      if (t.identifier === drgTouchIdR) updateDrgStickFromPoint('R', t.clientX, t.clientY);
+    }
+  }, { passive: true });
+  window.addEventListener('touchend', e => {
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const id = e.changedTouches[i].identifier;
+      if (id === drgTouchIdL) { drgTouchIdL = null; resetDrgStick('L'); }
+      if (id === drgTouchIdR) { drgTouchIdR = null; resetDrgStick('R'); }
+    }
+  });
+  window.addEventListener('touchcancel', () => {
+    drgTouchIdL = null; drgTouchIdR = null; drgMouseSide = null;
+    resetDrgStick('L'); resetDrgStick('R');
+  });
+}
+
 // Touch look on canvas
 let lookTouchId = null, lookLX = 0, lookLY = 0;
 canvas.addEventListener('touchstart', e => {
@@ -5469,7 +5639,7 @@ canvas.addEventListener('touchstart', e => {
   initAudio();
   for (let i = 0; i < e.changedTouches.length; i++) {
     const t = e.changedTouches[i];
-    if (t.identifier !== joyTouchId && lookTouchId === null) {
+    if (t.identifier !== joyTouchId && t.identifier !== drgTouchIdL && t.identifier !== drgTouchIdR && lookTouchId === null) {
       lookTouchId = t.identifier;
       lookLX = t.clientX; lookLY = t.clientY;
     }
@@ -5919,6 +6089,10 @@ function syncModeUI() {
   document.getElementById('carHud').style.display = isD ? 'flex' : 'none';
   const dHud = document.getElementById('dragonHud');
   if (dHud) dHud.style.display = isDrg ? 'flex' : 'none';
+  const dSticks = document.getElementById('dragonSticks');
+  if (dSticks) dSticks.classList.toggle('active', isDrg);
+  if (joyZone) joyZone.style.display = isDrg ? 'none' : 'block';
+  if (!isDrg) { resetDrgStick('L'); resetDrgStick('R'); }
   document.getElementById('crosshair').style.display = (isD || isDrg) ? 'none' : 'block';
   document.getElementById('btnCam').style.display = (isD || isDrg) ? 'block' : 'none';
   const dtBtn = document.getElementById('btnDriveToggle');
@@ -7211,6 +7385,8 @@ for (let di = 0; di < dragons.length; di++) {
   dr.targetSpeed = 16.0;
   dr.flapAmp = 1.0;
   dr.manualRoll = 0.0;
+  dr.headSteerYaw = 0.0;
+  dr.headSteerPitch = 0.0;
   dr.takeoffGrace = 0.0;
   dr.hasDoneFirstTakeoff = false;
   dr.introFlight = false;
@@ -7405,13 +7581,42 @@ function spawnDragonFire(dr, curSpd, dt) {
 }
 
 function updateMountedDragon(dr, dt, nowSec) {
-  const fwdIn = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) + touchMoveY;
-  const turnIn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - touchMoveX;
+  // Poll optional physical dual-stick Gamepad (Left Stick = Roll/Throttle, Right Stick = Head Yaw/Pitch)
+  let gpLX = 0, gpLY = 0, gpRX = 0, gpRY = 0;
+  if (navigator.getGamepads) {
+    const pads = navigator.getGamepads();
+    for (let gi = 0; gi < pads.length; gi++) {
+      const gp = pads[gi];
+      if (gp && gp.axes && gp.axes.length >= 4) {
+        const dz = v => (Math.abs(v) < 0.12 ? 0 : v);
+        gpLX = dz(gp.axes[0]);
+        gpLY = -dz(gp.axes[1]); // up = +1 throttle
+        gpRX = dz(gp.axes[2]);
+        gpRY = -dz(gp.axes[3]); // up = +1 head up
+        if (!drgMouseSide && drgTouchIdL === null && (gpLX !== 0 || gpLY !== 0)) setDrgStickVisual(drgKnobL, gpLX, gpLY, drgStickL);
+        if (!drgMouseSide && drgTouchIdR === null && (gpRX !== 0 || gpRY !== 0)) setDrgStickVisual(drgKnobR, gpRX, gpRY, drgStickR);
+        break;
+      }
+    }
+  }
+  const stickLX = clamp(drgJoyLX + gpLX, -1, 1); // Left Stick X: Roll (-1 left, +1 right)
+  const stickLY = clamp(drgJoyLY + gpLY, -1, 1); // Left Stick Y: Throttle (+1 more, -1 less)
+  const stickRX = clamp(drgJoyRX + gpRX, -1, 1); // Right Stick X: Point head Left (-1) / Right (+1)
+  const stickRY = clamp(drgJoyRY + gpRY, -1, 1); // Right Stick Y: Point head Up (+1) / Down (-1)
+
+  const fwdIn = clamp((keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) + stickLY, -1, 1);
+  const turnIn = clamp((keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - stickRX, -1, 1);
   const climbIn = (keys['Space'] || touchAscend) ? 1 : 0;
   const descIn = (keys['ControlLeft'] || keys['ControlRight'] || keys['KeyZ'] || touchDescend) ? 1 : 0;
-  const boostIn = (keys['ShiftLeft'] || keys['ShiftRight'] || touchSprint || touchBoost) ? 1 : 0;
-  // Manual Roll Left (Q or , -> negative mat4RZ dips +X left wing) and Roll Right (. -> positive mat4RZ dips -X right wing)
-  const rollIn = (keys['Period'] ? 1 : 0) - (keys['KeyQ'] || keys['Comma'] ? 1 : 0);
+  const boostIn = (keys['ShiftLeft'] || keys['ShiftRight'] || touchSprint || touchBoost || stickLY > 0.92) ? 1 : 0;
+  // Manual Roll Left (Q / , / Left-Stick-Left -> negative mat4RZ) and Roll Right (. / Left-Stick-Right -> positive mat4RZ)
+  const rollIn = clamp((keys['Period'] ? 1 : 0) - (keys['KeyQ'] || keys['Comma'] ? 1 : 0) + stickLX, -1, 1);
+
+  // Smoothly point the dragon's head & neck where the Right Joystick aims!
+  const tgtHeadYaw = -stickRX * 0.72;
+  const tgtHeadPitch = -stickRY * 0.58; // negative mat4RX tilts head UP
+  dr.headSteerYaw = lerp(dr.headSteerYaw || 0, tgtHeadYaw, 1.0 - Math.exp(-dt * 7.5));
+  dr.headSteerPitch = lerp(dr.headSteerPitch || 0, tgtHeadPitch, 1.0 - Math.exp(-dt * 7.5));
 
   if (dr.takeoffGrace > 0) dr.takeoffGrace = Math.max(0, dr.takeoffGrace - dt);
 
@@ -7597,7 +7802,7 @@ function updateMountedDragon(dr, dt, nowSec) {
     // TAKEOFF trigger:
     // Very first takeoff -> Choreographed Cinematic Showcase!
     // Subsequent takeoffs: Space alone -> Vertical Takeoff into Hover; W + Space -> Forward Takeoff!
-    if (climbIn > 0) {
+    if (climbIn > 0 || stickRY > 0.72) {
       if (!dr.hasDoneFirstTakeoff) {
         startFirstTakeoffShowcase(dr);
       } else if (fwdIn > 0.25 || boostIn > 0) {
@@ -7632,8 +7837,17 @@ function updateMountedDragon(dr, dt, nowSec) {
     const turnRate = dr.hoverMode ? 2.15 : ((dr.fwdSpeed < 6.0 ? 1.65 : 1.22) * (boostIn ? 1.15 : 1.0));
     dr.yaw = wrapAngle(dr.yaw + turnIn * turnRate * dt);
     if (dr.hoverMode) {
-      if (Math.abs(fwdIn) > 0.05) {
+      if (Math.abs(stickRY) > 0.05) {
+        // Right Stick Up tilts nose/head UP (-pitch), Down tilts nose/head DOWN (+pitch)
+        dr.hoverPitchOffset = clamp((dr.hoverPitchOffset || 0) - stickRY * 1.25 * dt, -0.48, 0.68);
+      } else if (Math.abs(fwdIn) > 0.05 && Math.abs(stickLY) < 0.05) {
         dr.hoverPitchOffset = clamp((dr.hoverPitchOffset || 0) + fwdIn * 1.15 * dt, -0.42, 0.68);
+      }
+      // Pushing Left Stick throttle UP smoothly exits stationary hover into forward flight!
+      if (stickLY > 0.35) {
+        dr.hoverMode = false;
+        dr.hoverPitchOffset = 0.0;
+        dr.targetSpeed = Math.max(dr.targetSpeed, 10.0);
       }
     } else {
       dr.hoverPitchOffset = lerp(dr.hoverPitchOffset || 0, 0.0, 1.0 - Math.exp(-dt * 4.0));
@@ -7720,6 +7934,10 @@ function updateMountedDragon(dr, dt, nowSec) {
       if (dr.hoverMode) dr.hoverTargetY = dr.y + desiredVy * 0.35;
     } else if (descIn > 0) {
       desiredVy = boostIn ? -15.0 : (dr.hoverMode ? -7.2 : -9.4);
+      if (dr.hoverMode) dr.hoverTargetY = dr.y + desiredVy * 0.35;
+    } else if (Math.abs(stickRY) > 0.06) {
+      // Right Joystick Up/Down smoothly climbs or dives where you point the dragon's head!
+      desiredVy = stickRY * (dr.hoverMode ? 8.2 : (boostIn ? 14.0 : 11.2));
       if (dr.hoverMode) dr.hoverTargetY = dr.y + desiredVy * 0.35;
     } else if (dr.flightState === 'takeoff') {
       desiredVy = 7.2;
@@ -8216,22 +8434,24 @@ function renderDragon(dr, passGlass, camX = 0, camZ = 0, maxDist = 280.0) {
     const idlNeckP = (dr.idleNeckPitch || 0.0) * isGroundedPose;
     const idlShake = (dr.idleHeadShake || 0.0) * isGroundedPose;
 
-    // In hover, neck arches forward in an S-curve so the head stays level despite upright torso!
-    const neckPitchFlight = -0.10 - dr.pitch * 0.35 + Math.sin(p) * 0.055 * (1.0 - gMix) + hMix * 0.22;
+    // In flight, Right Joystick visibly aims the dragon's neck & head up/down/left/right!
+    const hsYaw = (dr.headSteerYaw || 0.0) * (1.0 - isGroundedPose);
+    const hsPitch = (dr.headSteerPitch || 0.0) * (1.0 - isGroundedPose);
+    const neckPitchFlight = -0.10 - dr.pitch * 0.35 + hsPitch * 0.40 + Math.sin(p) * 0.055 * (1.0 - gMix) + hMix * 0.22;
     const neckPitch1 = lerp(neckPitchFlight, -0.26 + trkPitch * 0.35 + idlNeckP * 0.65 + Math.sin(dr.tailPhase * 0.7) * 0.025, isGroundedPose);
-    const neckYaw1 = lerp(clamp(-dr.roll * 0.32, -0.28, 0.28), trkYaw * 0.38 + idlShake * 0.45, isGroundedPose);
+    const neckYaw1 = lerp(clamp(-dr.roll * 0.24 + hsYaw * 0.42, -0.52, 0.52), trkYaw * 0.38 + idlShake * 0.45, isGroundedPose);
     const mN1 = mat4Mul(mBase, mat4Mul(mat4T(0, 0.26, 1.48), mat4Mul(mat4RY(neckYaw1), mat4RX(neckPitch1))));
     drawBuf(dragonBuf.neck1, mN1, 0, 0, 0, tR, tG, tB);
     if (dragonBuf.neckDetail) drawBuf(dragonBuf.neckDetail, mN1, 0, 0, 0, tR, tG, tB);
 
-    const neckPitch2 = lerp(0.08 + Math.sin(p - 0.7) * 0.06 * (1.0 - gMix) + hMix * 0.16, 0.12 + trkPitch * 0.35 + idlNeckP * 0.35, isGroundedPose);
-    const neckYaw2 = lerp(neckYaw1 * 0.8, trkYaw * 0.34 + idlShake * 0.65, isGroundedPose);
+    const neckPitch2 = lerp(0.08 + hsPitch * 0.36 + Math.sin(p - 0.7) * 0.06 * (1.0 - gMix) + hMix * 0.16, 0.12 + trkPitch * 0.35 + idlNeckP * 0.35, isGroundedPose);
+    const neckYaw2 = lerp(clamp(neckYaw1 * 0.75 + hsYaw * 0.36, -0.52, 0.52), trkYaw * 0.34 + idlShake * 0.65, isGroundedPose);
     const mN2 = mat4Mul(mN1, mat4Mul(mat4T(0, 0.30, 1.12), mat4Mul(mat4RY(neckYaw2), mat4RX(neckPitch2))));
     drawBuf(dragonBuf.neck2, mN2, 0, 0, 0, tR, tG, tB);
     if (dragonBuf.neckDetail) drawBuf(dragonBuf.neckDetail, mat4Mul(mN2, mat4S(0.76)), 0, 0, 0, tR, tG, tB);
 
-    const headYaw = lerp(0.0, trkYaw * 0.28 + idlShake, isGroundedPose);
-    const headPitch = lerp(0.05 - dr.jawAmt * 0.14, 0.06 + trkPitch * 0.30 - dr.jawAmt * 0.14, isGroundedPose);
+    const headYaw = lerp(hsYaw * 0.45, trkYaw * 0.28 + idlShake, isGroundedPose);
+    const headPitch = lerp(0.05 + hsPitch * 0.45 - dr.jawAmt * 0.14, 0.06 + trkPitch * 0.30 - dr.jawAmt * 0.14, isGroundedPose);
     const mHead = mat4Mul(mN2, mat4Mul(mat4T(0, 0.08, 0.98), mat4Mul(mat4RY(headYaw), mat4RX(headPitch))));
 
     // Record exact world-space mouth coordinates for blinding fire light & flame origin!
