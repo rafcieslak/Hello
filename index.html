@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v60</title>
-<meta name="description" content="Radziejewo 3D v60">
+<title>Radziejewo 3D v62</title>
+<meta name="description" content="Radziejewo 3D v62">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script>
 // Reset stale caches, service workers & cookies whenever a newer version loads
 (function resetStaleVersionStorage() {
-  const APP_VER = 'v60';
+  const APP_VER = 'v62';
   try {
     const prevVer = localStorage.getItem('radziejewo3d_app_ver');
     if (prevVer !== APP_VER) {
@@ -893,6 +893,21 @@
   .egib-tbl td { padding: 4px 2px; border-bottom: 1px solid rgba(148, 163, 184, 0.12); color: #cbd5e1; }
   .egib-tbl td:last-child { text-align: right; font-weight: 600; color: #f8fafc; white-space: nowrap; }
   .egib-foot { font-size: 11px; color: #64748b; margin-top: 10px; }
+    .gfx-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(148,163,184,0.12); font-size: 12.5px; }
+    .gfx-row:last-child { border-bottom: none; }
+    .gfx-lbl { color: #e2e8f0; font-weight: 600; }
+    .gfx-sub { display: block; font-size: 11px; color: #94a3b8; font-weight: 400; margin-top: 2px; }
+    .gfx-select { background: rgba(15,23,42,0.85); color: #f8fafc; border: 1px solid rgba(148,163,184,0.3); border-radius: 8px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+    .gfx-seg { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .gfx-seg-btn { flex: 1 1 56px; background: rgba(15,23,42,0.75); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.28); border-radius: 8px; padding: 6px 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s ease; }
+    .gfx-seg-btn:hover { border-color: rgba(56,189,248,0.65); color: #f8fafc; }
+    .gfx-seg-btn.active { background: linear-gradient(135deg, rgba(14,165,233,0.32), rgba(59,130,246,0.28)); border-color: #38bdf8; color: #ffffff; box-shadow: 0 0 0 1px rgba(56,189,248,0.25); }
+    .gfx-btn { background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff; border: none; border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .gfx-btn:hover { filter: brightness(1.1); }
+    .gfx-btn.alt { background: rgba(30,41,59,0.9); border: 1px solid rgba(148,163,184,0.35); color: #e2e8f0; }
+    .gfx-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(16,185,129,0.16); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35); }
+    .gfx-badge.warn { background: rgba(245,158,11,0.16); color: #fcd34d; border-color: rgba(245,158,11,0.35); }
+    .gfx-stat-box { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(15,23,42,0.65); border: 1px solid rgba(148,163,184,0.16); font-size: 11.5px; color: #cbd5e1; line-height: 1.5; }
 
   /* Spectator Mode (v52): Free-cam Noclip HUD & Badge */
   .badge-spec {
@@ -1256,7 +1271,7 @@
 <div id="loadingOverlay" aria-live="polite">
   <div class="loading-spinner"></div>
   <div class="loading-text">Loading…</div>
-  <div class="loading-sub">Radziejewo 3D v60</div>
+  <div class="loading-sub">Radziejewo 3D v62</div>
 </div>
 
 <canvas id="glcanvas"></canvas>
@@ -1689,16 +1704,43 @@ function lerp(a, b, t) { return a + (b - a) * t; }
 // ===================== WEBGL INITIALIZATION =====================
 const canvas = document.getElementById('glcanvas');
 
+let gfxHwAccelPref = true;
+let gfxResPreset = 'auto';
+let gfxResScale = 1.0;
+let gfxSavedQual = null;
+try {
+  const _savedHw = localStorage.getItem('radziejewo3d_hw_accel');
+  if (_savedHw === '0') gfxHwAccelPref = false;
+  const _savedGfx = JSON.parse(localStorage.getItem('radziejewo3d_gfx_v61') || 'null');
+  if (_savedGfx && typeof _savedGfx === 'object') {
+    if (typeof _savedGfx.hwAccel === 'boolean') gfxHwAccelPref = _savedGfx.hwAccel;
+    if (typeof _savedGfx.resPreset === 'string') gfxResPreset = _savedGfx.resPreset;
+    if (typeof _savedGfx.resScale === 'number') gfxResScale = clamp(_savedGfx.resScale, 0.5, 1.5);
+    if (typeof _savedGfx.qualMode === 'number' && _savedGfx.qualMode >= 0 && _savedGfx.qualMode <= 4) gfxSavedQual = _savedGfx.qualMode;
+  }
+} catch (_) {}
+const gfxContextHwAccelAtBoot = gfxHwAccelPref;
+
+let isWebGL2 = false;
 function initWebGL(el) {
-  const attempts = [
+  const attempts = gfxHwAccelPref ? [
+    ['webgl2', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance', desynchronized: true }],
+    ['webgl2', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance' }],
+    ['webgl', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance', desynchronized: true }],
     ['webgl', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance' }],
     ['webgl', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: false }],
+    ['experimental-webgl', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: false }],
+  ] : [
+    ['webgl', { antialias: false, alpha: false, depth: true, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false }],
     ['experimental-webgl', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: false }],
   ];
   for (const [type, opts] of attempts) {
     try {
       const ctx = el.getContext(type, opts);
-      if (ctx) return ctx;
+      if (ctx) {
+        isWebGL2 = (type === 'webgl2');
+        return ctx;
+      }
     } catch (_) {}
   }
   return null;
@@ -1882,6 +1924,19 @@ const fsSrc = `
     if (uShadowQuality < 1.5) {
       float mapZ = unpackDepth(texture2D(uShadowMap, sp.xy));
       vis = (curZ <= mapZ) ? 1.0 : 0.0;
+    } else if (uShadowQuality > 2.5) {
+      // Ultra 9-tap 3x3 Soft PCF kernel for NVIDIA / dedicated GPUs
+      float dUV = uShadowTexel * 1.15;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2(-dUV, -dUV)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2( 0.0, -dUV)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2( dUV, -dUV)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2(-dUV,  0.0)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2( dUV,  0.0)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2(-dUV,  dUV)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2( 0.0,  dUV)))) ? 1.0 : 0.0;
+      vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy + vec2( dUV,  dUV)))) ? 1.0 : 0.0;
+      vis *= 0.1111111;
     } else {
       // Fast 5-tap cross PCF: 44% fewer texture lookups than 3x3 with equally smooth shadow edges
       vis += (curZ <= unpackDepth(texture2D(uShadowMap, sp.xy))) ? 1.0 : 0.0;
@@ -2184,11 +2239,26 @@ const fsSrc = `
       }
     }
 
-    vec3 rgb = min(baseCol * uTint * lit + envRefl + uEmissive, 1.0);
+    vec3 hdrRgb = max(baseCol * uTint * lit + envRefl + uEmissive, vec3(0.0));
+    vec3 rgb;
+    if (uShadowQuality >= 1.5) {
+      // Filmic ACES highlight roll-off (preserves midtones while preventing harsh clipping on sunlit snow, fire & gloss)
+      vec3 xA = hdrRgb * 1.08;
+      vec3 aces = clamp((xA * (2.51 * xA + 0.03)) / (xA * (2.43 * xA + 0.59) + 0.14), 0.0, 1.0);
+      rgb = mix(min(hdrRgb, 1.0), aces, 0.68);
+    } else {
+      rgb = min(hdrRgb, 1.0);
+    }
     float dist = length(vWorldPos - uCamPos);
     float fogT = clamp((dist - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
     float fog = fogT * fogT;
-    rgb = mix(rgb, uFogCol, fog);
+    // Subtle Mie atmospheric forward-scattering golden glow in distant haze when looking toward the sun
+    vec3 fogTarget = uFogCol;
+    if (uShadowQuality >= 1.5 && fog > 0.02) {
+      float sunAlign = pow(max(dot(-viewDir, uSunDir), 0.0), 5.0);
+      fogTarget = clamp(uFogCol + uSunCol * (sunAlign * 0.26 * max(0.0, uSunDir.y + 0.25)), 0.0, 1.0);
+    }
+    rgb = mix(rgb, fogTarget, fog);
     float alpha = (baseAlpha < 0.99) ? baseAlpha * (1.0 - smoothstep(0.78, 1.0, fog)) : baseAlpha;
     gl_FragColor = vec4(rgb, alpha);
   }
@@ -2637,6 +2707,8 @@ gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 
 // Detect active GPU / WebGL Renderer so user can verify dedicated GPU vs software rendering
 let gpuRendererName = 'WebGL';
 let isSoftwareGPU = false;
+let isNvidiaGPU = false;
+let gpuAnisoMax = 0;
 (function detectGPU() {
   try {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
@@ -2646,18 +2718,26 @@ let isSoftwareGPU = false;
       gpuRendererName = gl.getParameter(gl.RENDERER) || 'WebGL';
     }
     isSoftwareGPU = /swiftshader|llvmpipe|software|microsoft basic render/i.test(gpuRendererName);
+    isNvidiaGPU = /nvidia|geforce|rtx|gtx|quadro/i.test(gpuRendererName);
+    const anisoExt = gl.getExtension('EXT_texture_filter_anisotropic') ||
+                     gl.getExtension('MOZ_EXT_texture_filter_anisotropic') ||
+                     gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+    gpuAnisoMax = anisoExt ? Math.min(16, gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 8) : 0;
     const glEl = document.getElementById('gpuLabel');
     if (glEl) {
       const shortName = gpuRendererName.replace(/^ANGLE \((.*)\)$/, '$1');
-      glEl.textContent = (isSoftwareGPU ? '⚠️ CPU/Soft: ' : '🖥️ GPU: ') + shortName;
-      glEl.title = gpuRendererName;
+      glEl.textContent = (isSoftwareGPU ? '⚠️ CPU/Soft: ' : (isNvidiaGPU ? '🟢 NVIDIA: ' : '🖥️ GPU: ')) + shortName;
+      glEl.title = gpuRendererName + (isWebGL2 ? ' [WebGL 2.0]' : ' [WebGL 1.0]');
       if (isSoftwareGPU) glEl.style.color = '#f87171';
     }
   } catch (_) {}
 })();
 
-// Create crisp 1536x1536 Shadow Map Framebuffer (44% faster fill than 2048, 1024 on software/weak GPU)
-const SHADOW_SIZE = Math.min(isSoftwareGPU ? 512 : 1536, gl.getParameter(gl.MAX_TEXTURE_SIZE) || 1024);
+// Create Shadow Map Framebuffer: 3072x3072 (24-bit depth) on WebGL2 GPU, 2048px on WebGL1 GPU, 512px on software/lightweight
+const SHADOW_SIZE = Math.min(
+  (isSoftwareGPU || !gfxHwAccelPref) ? 512 : (isWebGL2 ? 3072 : 2048),
+  gl.getParameter(gl.MAX_TEXTURE_SIZE) || 1024
+);
 let shadowFBO = null, shadowTex = null, shadowReady = false;
 (function initShadowMap() {
   shadowTex = gl.createTexture();
@@ -2670,7 +2750,8 @@ let shadowFBO = null, shadowTex = null, shadowReady = false;
 
   const depthRB = gl.createRenderbuffer();
   gl.bindRenderbuffer(gl.RENDERBUFFER, depthRB);
-  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHADOW_SIZE, SHADOW_SIZE);
+  gl.renderbufferStorage(gl.RENDERBUFFER, (isWebGL2 && gl.DEPTH_COMPONENT24) ? gl.DEPTH_COMPONENT24 : gl.DEPTH_COMPONENT16, SHADOW_SIZE, SHADOW_SIZE);
+
 
   shadowFBO = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
@@ -2679,6 +2760,115 @@ let shadowFBO = null, shadowTex = null, shadowReady = false;
   shadowReady = (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 })();
+
+// ===================== GPU HARDWARE INSTANCING FOR LOD0 TREES (WEBGL2 / ANGLE_instanced_arrays) =====================
+const _instExt = isWebGL2 ? null : gl.getExtension('ANGLE_instanced_arrays');
+const hasGpuInstancing = !!(isWebGL2 || _instExt);
+function _vertexAttribDivisor(index, div) {
+  if (isWebGL2) gl.vertexAttribDivisor(index, div);
+  else if (_instExt) _instExt.vertexAttribDivisorANGLE(index, div);
+}
+function _drawArraysInstanced(mode, first, count, primcount) {
+  if (isWebGL2) gl.drawArraysInstanced(mode, first, count, primcount);
+  else if (_instExt) _instExt.drawArraysInstancedANGLE(mode, first, count, primcount);
+}
+
+const INST_TREE_CAP = 2048; // max LOD0 trees per species per frame (5 * 2048 = 10,240 trees)
+const INST_FLOATS = 9;      // x, y, z, yaw, sx, sy, tr, tg, tb
+let instTreeProg = null, instTreeLoc = null, instTreeVBO = null;
+const instTreeBuckets = [
+  new Float32Array(INST_TREE_CAP * INST_FLOATS),
+  new Float32Array(INST_TREE_CAP * INST_FLOATS),
+  new Float32Array(INST_TREE_CAP * INST_FLOATS),
+  new Float32Array(INST_TREE_CAP * INST_FLOATS),
+  new Float32Array(INST_TREE_CAP * INST_FLOATS),
+];
+const instTreeCounts = [0, 0, 0, 0, 0];
+const _frameU = {
+  sunDir: [0.4, 0.8, 0.4], sunCol: [1, 1, 1], ambCol: [0.3, 0.35, 0.4], fogCol: [0.6, 0.7, 0.85],
+  camPos: [0, 5, 0], fogStart: 120, fogEnd: 820, firePos: [0, 0, 0, 0],
+  shadowStrength: 0.7, shadowTexel: 1 / 2048, shadowQuality: 2.0, cloudTime: 0,
+  snowDepth: 0, winter: 0,
+};
+
+if (hasGpuInstancing) {
+  try {
+    const instVsSrc = `
+      attribute vec3 aPos;
+      attribute vec3 aNor;
+      attribute vec4 aCol;
+      attribute vec4 aInstPosYaw;
+      attribute vec2 aInstScale;
+      attribute vec3 aInstTint;
+      uniform mat4 uVP;
+      uniform mat4 uLightVP;
+      varying vec3 vNor;
+      varying vec4 vCol;
+      varying vec3 vWorldPos;
+      varying vec4 vShadowPos;
+      varying float vSnowLift;
+      void main() {
+        float c = cos(aInstPosYaw.w);
+        float s = sin(aInstPosYaw.w);
+        vec3 p = vec3(aPos.x * aInstScale.x, aPos.y * aInstScale.y, aPos.z * aInstScale.x);
+        vec3 wp = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z) + aInstPosYaw.xyz;
+        vec3 wn = vec3(c * aNor.x + s * aNor.z, aNor.y, -s * aNor.x + c * aNor.z);
+        vWorldPos = wp;
+        vNor = wn;
+        vCol = vec4(aCol.rgb * aInstTint, aCol.a);
+        vSnowLift = 0.0;
+        vShadowPos = uLightVP * vec4(wp, 1.0);
+        gl_Position = uVP * vec4(wp, 1.0);
+      }
+    `;
+    const ivs = compileShader(gl.VERTEX_SHADER, instVsSrc);
+    const ifs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    const ip = gl.createProgram();
+    gl.attachShader(ip, ivs);
+    gl.attachShader(ip, ifs);
+    gl.linkProgram(ip);
+    if (gl.getProgramParameter(ip, gl.LINK_STATUS)) {
+      instTreeProg = ip;
+      instTreeLoc = {
+        aPos: gl.getAttribLocation(ip, 'aPos'),
+        aNor: gl.getAttribLocation(ip, 'aNor'),
+        aCol: gl.getAttribLocation(ip, 'aCol'),
+        aInstPosYaw: gl.getAttribLocation(ip, 'aInstPosYaw'),
+        aInstScale: gl.getAttribLocation(ip, 'aInstScale'),
+        aInstTint: gl.getAttribLocation(ip, 'aInstTint'),
+        uVP: gl.getUniformLocation(ip, 'uVP'),
+        uLightVP: gl.getUniformLocation(ip, 'uLightVP'),
+        uSunDir: gl.getUniformLocation(ip, 'uSunDir'),
+        uSunCol: gl.getUniformLocation(ip, 'uSunCol'),
+        uAmbCol: gl.getUniformLocation(ip, 'uAmbCol'),
+        uFogCol: gl.getUniformLocation(ip, 'uFogCol'),
+        uCamPos: gl.getUniformLocation(ip, 'uCamPos'),
+        uFogStart: gl.getUniformLocation(ip, 'uFogStart'),
+        uFogEnd: gl.getUniformLocation(ip, 'uFogEnd'),
+        uEmissive: gl.getUniformLocation(ip, 'uEmissive'),
+        uTint: gl.getUniformLocation(ip, 'uTint'),
+        uHeadlightOn: gl.getUniformLocation(ip, 'uHeadlightOn'),
+        uDragonFirePos: gl.getUniformLocation(ip, 'uDragonFirePos'),
+        uShadowMap: gl.getUniformLocation(ip, 'uShadowMap'),
+        uShadowStrength: gl.getUniformLocation(ip, 'uShadowStrength'),
+        uShadowTexel: gl.getUniformLocation(ip, 'uShadowTexel'),
+        uReceiveShadow: gl.getUniformLocation(ip, 'uReceiveShadow'),
+        uShadowQuality: gl.getUniformLocation(ip, 'uShadowQuality'),
+        uCloudTime: gl.getUniformLocation(ip, 'uCloudTime'),
+        uIndoorLightOn: gl.getUniformLocation(ip, 'uIndoorLightOn'),
+        uClipPlane: gl.getUniformLocation(ip, 'uClipPlane'),
+        uSnowDepth: gl.getUniformLocation(ip, 'uSnowDepth'),
+        uSnowMode: gl.getUniformLocation(ip, 'uSnowMode'),
+        uWinter: gl.getUniformLocation(ip, 'uWinter'),
+        uCarGloss: gl.getUniformLocation(ip, 'uCarGloss'),
+        uOrthoEnabled: gl.getUniformLocation(ip, 'uOrthoEnabled'),
+      };
+      instTreeVBO = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, instTreeVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, INST_TREE_CAP * INST_FLOATS * 4, gl.DYNAMIC_DRAW);
+    }
+  } catch (_) { instTreeProg = null; }
+}
 
 let inShadowPass = false;
 let _boundBufMain = null;
@@ -5885,6 +6075,8 @@ function renderTrees(camX, camZ, maxDist) {
   const lod0Cut = inShadowPass ? 0.0 : activeLod0Dist;
   const baseChunks = (typeof worldPrefs !== 'undefined' && worldPrefs.nmptForest && NMPT_FOREST_CHUNKS.length > 0) ? NMPT_FOREST_CHUNKS : FOREST_CHUNKS;
   const activeChunks = (typeof worldPrefs !== 'undefined' && worldPrefs.lidarTerrain && LIDAR_FOREST_CHUNKS.length > 0) ? baseChunks.concat(LIDAR_FOREST_CHUNKS) : baseChunks;
+  const useInst = !inShadowPass && !!instTreeProg && !!instTreeVBO && gfxHwAccelPref;
+  if (useInst) { instTreeCounts[0] = 0; instTreeCounts[1] = 0; instTreeCounts[2] = 0; instTreeCounts[3] = 0; instTreeCounts[4] = 0; }
   for (let ci = 0; ci < activeChunks.length; ci++) {
     const ch = activeChunks[ci];
     const dx = ch.cx - camX, dz = ch.cz - camZ;
@@ -5893,23 +6085,127 @@ function renderTrees(camX, camZ, maxDist) {
     if (d2 > maxR * maxR) continue;
     if (!inViewFrustum(dx, dz, d2, ch.radius + 8.0)) continue;
 
-    // Close chunks in main pass: draw high-detail LOD0 species meshes individually (frustum culled)
+    // Close chunks in main pass: draw high-detail LOD0 species meshes (GPU-instanced when available!)
     const lod0R = lod0Cut + ch.radius * 0.55;
     if (!inShadowPass && lod0Cut > 1.0 && d2 < lod0R * lod0R) {
       const maxD2 = maxDist * maxDist;
       const inst = ch.instances;
-      for (let i = 0; i < inst.length; i++) {
-        const t = inst[i];
-        const tdx = t.x - camX, tdz = t.z - camZ;
-        const td2 = tdx*tdx + tdz*tdz;
-        if (td2 > maxD2) continue;
-        if (!inViewFrustum(tdx, tdz, td2, 9.0)) continue;
-        drawBuf(treeBufs[t.sp], t.m, 0, 0, 0, t.tint[0], t.tint[1], t.tint[2]);
+      if (useInst) {
+        for (let i = 0; i < inst.length; i++) {
+          const t = inst[i];
+          const tdx = t.x - camX, tdz = t.z - camZ;
+          const td2 = tdx*tdx + tdz*tdz;
+          if (td2 > maxD2) continue;
+          if (!inViewFrustum(tdx, tdz, td2, 9.0)) continue;
+          const sp = t.sp;
+          const idx = instTreeCounts[sp];
+          if (idx >= INST_TREE_CAP) continue;
+          const b = instTreeBuckets[sp];
+          const o = idx * INST_FLOATS;
+          b[o]     = t.x;
+          b[o + 1] = t.y;
+          b[o + 2] = t.z;
+          b[o + 3] = t.yaw;
+          b[o + 4] = t.sx;
+          b[o + 5] = t.sy;
+          b[o + 6] = t.tint[0];
+          b[o + 7] = t.tint[1];
+          b[o + 8] = t.tint[2];
+          instTreeCounts[sp] = idx + 1;
+        }
+      } else {
+        for (let i = 0; i < inst.length; i++) {
+          const t = inst[i];
+          const tdx = t.x - camX, tdz = t.z - camZ;
+          const td2 = tdx*tdx + tdz*tdz;
+          if (td2 > maxD2) continue;
+          if (!inViewFrustum(tdx, tdz, td2, 9.0)) continue;
+          drawBuf(treeBufs[t.sp], t.m, 0, 0, 0, t.tint[0], t.tint[1], t.tint[2]);
+        }
       }
     } else {
       // Mid/distant chunks (and shadow pass): 1 single GPU draw call for all trees in chunk!
       drawBuf(ch.lodBuf, IDENT);
     }
+  }
+
+  // Flush all visible LOD0 trees in at most 5 hardware-instanced draw calls (1 per species!)
+  if (useInst && (instTreeCounts[0] + instTreeCounts[1] + instTreeCounts[2] + instTreeCounts[3] + instTreeCounts[4]) > 0) {
+    const il = instTreeLoc;
+    gl.useProgram(instTreeProg);
+    gl.uniformMatrix4fv(il.uVP, false, _f32VP);
+    gl.uniformMatrix4fv(il.uLightVP, false, _f32LVP);
+    gl.uniform3f(il.uSunDir, _frameU.sunDir[0], _frameU.sunDir[1], _frameU.sunDir[2]);
+    gl.uniform3f(il.uSunCol, _frameU.sunCol[0], _frameU.sunCol[1], _frameU.sunCol[2]);
+    gl.uniform3f(il.uAmbCol, _frameU.ambCol[0], _frameU.ambCol[1], _frameU.ambCol[2]);
+    gl.uniform3f(il.uFogCol, _frameU.fogCol[0], _frameU.fogCol[1], _frameU.fogCol[2]);
+    gl.uniform3f(il.uCamPos, _frameU.camPos[0], _frameU.camPos[1], _frameU.camPos[2]);
+    gl.uniform1f(il.uFogStart, _frameU.fogStart);
+    gl.uniform1f(il.uFogEnd, _frameU.fogEnd);
+    gl.uniform3f(il.uEmissive, 0, 0, 0);
+    gl.uniform3f(il.uTint, 1, 1, 1);
+    gl.uniform1f(il.uHeadlightOn, 0.0);
+    gl.uniform4f(il.uDragonFirePos, _frameU.firePos[0], _frameU.firePos[1], _frameU.firePos[2], _frameU.firePos[3]);
+    gl.uniform1i(il.uShadowMap, 0);
+    gl.uniform1f(il.uShadowStrength, _frameU.shadowStrength);
+    gl.uniform1f(il.uShadowTexel, _frameU.shadowTexel);
+    gl.uniform1f(il.uReceiveShadow, 1.0);
+    gl.uniform1f(il.uShadowQuality, _frameU.shadowQuality);
+    gl.uniform1f(il.uCloudTime, _frameU.cloudTime);
+    gl.uniform1f(il.uIndoorLightOn, 0.0);
+    gl.uniform4f(il.uClipPlane, 0.0, 0.0, 0.0, 1.0);
+    gl.uniform1f(il.uSnowDepth, _frameU.snowDepth);
+    gl.uniform1f(il.uSnowMode, 5.0);
+    gl.uniform1f(il.uWinter, _frameU.winter);
+    gl.uniform1f(il.uCarGloss, 0.0);
+    gl.uniform1f(il.uOrthoEnabled, 0.0);
+
+    const stride = INST_FLOATS * 4;
+    for (let sp = 0; sp < 5; sp++) {
+      const cnt = instTreeCounts[sp];
+      if (cnt <= 0 || !treeBufs[sp]) continue;
+      const tb = treeBufs[sp];
+      gl.bindBuffer(gl.ARRAY_BUFFER, tb.pb);
+      gl.enableVertexAttribArray(il.aPos);
+      gl.vertexAttribPointer(il.aPos, 3, gl.FLOAT, false, 0, 0);
+      _vertexAttribDivisor(il.aPos, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, tb.nb);
+      gl.enableVertexAttribArray(il.aNor);
+      gl.vertexAttribPointer(il.aNor, 3, gl.FLOAT, false, 0, 0);
+      _vertexAttribDivisor(il.aNor, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, tb.cb);
+      gl.enableVertexAttribArray(il.aCol);
+      gl.vertexAttribPointer(il.aCol, 4, gl.FLOAT, false, 0, 0);
+      _vertexAttribDivisor(il.aCol, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, instTreeVBO);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, instTreeBuckets[sp].subarray(0, cnt * INST_FLOATS));
+      gl.enableVertexAttribArray(il.aInstPosYaw);
+      gl.vertexAttribPointer(il.aInstPosYaw, 4, gl.FLOAT, false, stride, 0);
+      _vertexAttribDivisor(il.aInstPosYaw, 1);
+
+      gl.enableVertexAttribArray(il.aInstScale);
+      gl.vertexAttribPointer(il.aInstScale, 2, gl.FLOAT, false, stride, 16);
+      _vertexAttribDivisor(il.aInstScale, 1);
+
+      gl.enableVertexAttribArray(il.aInstTint);
+      gl.vertexAttribPointer(il.aInstTint, 3, gl.FLOAT, false, stride, 24);
+      _vertexAttribDivisor(il.aInstTint, 1);
+
+      _drawArraysInstanced(gl.TRIANGLES, 0, tb.count, cnt);
+    }
+
+    // Restore divisors & main shader program cleanly
+    _vertexAttribDivisor(il.aInstPosYaw, 0);
+    _vertexAttribDivisor(il.aInstScale, 0);
+    _vertexAttribDivisor(il.aInstTint, 0);
+    if (il.aInstPosYaw >= 0 && il.aInstPosYaw !== loc.aPos && il.aInstPosYaw !== loc.aNor && il.aInstPosYaw !== loc.aCol) gl.disableVertexAttribArray(il.aInstPosYaw);
+    if (il.aInstScale >= 0 && il.aInstScale !== loc.aPos && il.aInstScale !== loc.aNor && il.aInstScale !== loc.aCol) gl.disableVertexAttribArray(il.aInstScale);
+    if (il.aInstTint >= 0 && il.aInstTint !== loc.aPos && il.aInstTint !== loc.aNor && il.aInstTint !== loc.aCol) gl.disableVertexAttribArray(il.aInstTint);
+    gl.useProgram(prog);
+    _boundBufMain = null;
   }
 }
 
@@ -9824,63 +10120,106 @@ function renderAllCars(passGlass, camX, camZ, cullDist) {
   }
 }
 
-// Quality Presets: 0 = Auto (adaptive DRS for 60 FPS), 1 = Szybka (Max FPS), 2 = Wysoka, 3 = Ultra (HiDPI)
-const QUAL_NAMES = ['⚡ Auto', '🚀 Szybka', '✨ Wysoka', '💎 Ultra'];
-let qualMode = isSoftwareGPU ? 1 : 0;
-let dynScale = isSoftwareGPU ? 0.65 : 1.0;
-let shadowFrameSkip = isSoftwareGPU ? 0 : 1; // 0 = shadows off, 1 = every frame, 2 = every 2nd frame
+// Quality Presets: 0 = Auto (DRS), 1 = Low, 2 = Medium, 3 = High, 4 = Ultra (HiDPI + Max Detail)
+const QUAL_NAMES = ['⚡ Auto', '🪶 Low', '⚖️ Medium', '✨ High', '💎 Ultra'];
+let qualMode = gfxSavedQual !== null ? gfxSavedQual : ((isSoftwareGPU || !gfxHwAccelPref) ? 1 : (isNvidiaGPU ? 3 : 0));
+let dynScale = (isSoftwareGPU || !gfxHwAccelPref) ? 0.65 : 1.0;
+let shadowFrameSkip = (isSoftwareGPU || !gfxHwAccelPref) ? 0 : 1; // 0 = shadows off, 1 = every frame, 2 = every 2nd frame
 let shadowQuality = 2.0; // 2.0 = 5-tap PCF, 1.0 = 1-tap fast
 let _lastCanvasW = 0, _lastCanvasH = 0;
+
+function saveGfxPrefs() {
+  try {
+    localStorage.setItem('radziejewo3d_hw_accel', gfxHwAccelPref ? '1' : '0');
+    localStorage.setItem('radziejewo3d_gfx_v61', JSON.stringify({
+      hwAccel: gfxHwAccelPref,
+      resPreset: gfxResPreset,
+      resScale: gfxResScale,
+      qualMode: qualMode,
+    }));
+  } catch (_) {}
+}
 
 function getTargetPixelRatio() {
   const rawDpr = window.devicePixelRatio || 1;
   const cssPixels = window.innerWidth * window.innerHeight;
-  if (qualMode === 3) return Math.min(rawDpr, 2.0); // Ultra HiDPI
-  if (qualMode === 2) return Math.min(rawDpr, cssPixels > 1800000 ? 1.15 : 1.5); // High
-  if (qualMode === 1) return Math.min(0.75, 1.0); // Fast (0.75x CSS res -> huge PC fill-rate boost)
-  // Auto mode: cap desktop baseline at ~1.0x CSS pixels on big monitors (prevents 4K fill-rate bottleneck!), scale dynamically
+  if (!gfxHwAccelPref) return clamp(0.75 * gfxResScale, 0.4, 1.0);
+  if (qualMode === 4) return clamp(Math.min(rawDpr, 2.0) * gfxResScale, 0.5, 2.5); // Ultra HiDPI
+  if (qualMode === 3) return clamp(Math.min(rawDpr, cssPixels > 1800000 ? 1.25 : 1.5) * gfxResScale, 0.5, 2.0); // High
+  if (qualMode === 2) return clamp(Math.min(rawDpr, 1.0) * gfxResScale, 0.5, 1.5); // Medium
+  if (qualMode === 1) return clamp(0.75 * gfxResScale, 0.4, 1.25); // Low (max FPS)
+  // Auto mode: cap desktop baseline at ~1.0x CSS pixels on big monitors, scale dynamically
   const baseCap = isTouchDevice() ? Math.min(rawDpr, 1.75) : (cssPixels > 1600000 ? 1.0 : Math.min(rawDpr, 1.25));
-  return clamp(baseCap * dynScale, 0.55, 1.75);
+  return clamp(baseCap * dynScale * gfxResScale, 0.5, 2.0);
 }
 
 function resize(force = false) {
   if ((window.innerWidth || 0) < 2 || (window.innerHeight || 0) < 2) return;
-  const effDpr = getTargetPixelRatio();
-  const w = Math.max(320, Math.floor(window.innerWidth * effDpr));
-  const h = Math.max(200, Math.floor(window.innerHeight * effDpr));
+  const maxRB = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096;
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  let w, h;
+  const presetHeights = { '720p': 720, '1080p': 1080, '1440p': 1440, '2160p': 2160 };
+  if (presetHeights[gfxResPreset]) {
+    const targetH = presetHeights[gfxResPreset] * gfxResScale * (gfxHwAccelPref ? 1.0 : 0.75);
+    h = Math.round(clamp(targetH, 240, maxRB));
+    w = Math.round(clamp(h * aspect, 320, maxRB));
+  } else {
+    const effDpr = getTargetPixelRatio();
+    w = Math.round(clamp(window.innerWidth * effDpr, 320, maxRB));
+    h = Math.round(clamp(window.innerHeight * effDpr, 200, maxRB));
+  }
   if (!force && w === _lastCanvasW && h === _lastCanvasH) return;
   _lastCanvasW = w; _lastCanvasH = h;
   canvas.width = w;
   canvas.height = h;
   gl.viewport(0, 0, w, h);
+  if (typeof syncGraphicsSettingsUI === 'function') syncGraphicsSettingsUI();
+}
+
+function applyQualityMode(modeIdx, silent = false) {
+  qualMode = clamp(modeIdx | 0, 0, 4);
+  const hwOff = !gfxHwAccelPref || isSoftwareGPU;
+  if (qualMode === 0) { // Auto
+    dynScale = hwOff ? 0.65 : 1.0; shadowFrameSkip = hwOff ? 0 : 1; shadowQuality = hwOff ? 1.0 : 2.0;
+    targetFogEnd = hwOff ? 360.0 : FOG_END_MAX; activeLod0Dist = hwOff ? 45.0 : LOD0_DIST_MAX;
+  } else if (qualMode === 1) { // Low
+    dynScale = 0.75; shadowFrameSkip = 0; shadowQuality = 1.0;
+    targetFogEnd = 420.0; activeLod0Dist = 42.0;
+  } else if (qualMode === 2) { // Medium
+    dynScale = 1.0; shadowFrameSkip = hwOff ? 0 : 2; shadowQuality = 1.0;
+    targetFogEnd = 620.0; activeLod0Dist = 68.0;
+  } else if (qualMode === 3) { // High
+    dynScale = 1.0; shadowFrameSkip = hwOff ? 0 : 1; shadowQuality = 2.0;
+    targetFogEnd = FOG_END_MAX; activeLod0Dist = 96.0;
+  } else if (qualMode === 4) { // Ultra (NVIDIA / Dedicated GPU Showcase)
+    dynScale = 1.0; shadowFrameSkip = hwOff ? 0 : 1; shadowQuality = hwOff ? 1.0 : 3.0;
+    targetFogEnd = 1200.0; activeLod0Dist = 175.0;
+  }
+  saveGfxPrefs();
+  resize(true);
+  syncQualityUI();
+  if (typeof syncGraphicsSettingsUI === 'function') syncGraphicsSettingsUI();
+  if (!silent) {
+    const desc = [
+      'Auto (cel ≥50 FPS + auto-mgła)',
+      'Low (maks. FPS, bez cieni, krótki zasięg)',
+      'Medium (cienie co 2. klatkę, średni zasięg)',
+      'High (pełne cienie 5-tap PCF, daleki zasięg)',
+      'Ultra (WebGL2 + 9-tap PCF ' + SHADOW_SIZE + 'px + Instancing LOD0 175m + ACES + 1200m)',
+    ];
+    showToast(`⚡ Jakość detali: ${desc[qualMode]}`);
+  }
 }
 
 function syncQualityUI() {
   const b = document.getElementById('btnQual');
   if (!b) return;
   b.textContent = QUAL_NAMES[qualMode];
-  b.className = 'mini-btn' + (qualMode === 0 || qualMode === 1 ? ' on' : '');
+  b.className = 'mini-btn' + (qualMode === 0 || qualMode === 4 ? ' on' : '');
 }
 
 function cycleQualityMode() {
-  qualMode = (qualMode + 1) % 4;
-  if (qualMode === 0) {
-    dynScale = isSoftwareGPU ? 0.65 : 1.0; shadowFrameSkip = isSoftwareGPU ? 0 : 1; shadowQuality = 2.0;
-    targetFogEnd = isSoftwareGPU ? 340.0 : FOG_END_MAX; activeLod0Dist = LOD0_DIST_MAX;
-  } else if (qualMode === 1) {
-    dynScale = 0.75; shadowFrameSkip = 0; shadowQuality = 1.0;
-    targetFogEnd = Math.min(targetFogEnd, 520.0); activeLod0Dist = 48.0;
-  } else if (qualMode === 2) {
-    dynScale = 1.0; shadowFrameSkip = 1; shadowQuality = 2.0;
-    targetFogEnd = FOG_END_MAX; activeLod0Dist = LOD0_DIST_MAX;
-  } else if (qualMode === 3) {
-    dynScale = 1.0; shadowFrameSkip = 1; shadowQuality = 2.0;
-    targetFogEnd = FOG_END_MAX; activeLod0Dist = 110.0;
-  }
-  resize(true);
-  syncQualityUI();
-  const desc = ['Auto (cel ≥50 FPS + auto-mgła)', 'Szybka (maks. FPS, bez cieni)', 'Wysoka (daleka widoczność + cienie)', 'Ultra (HiDPI 2× + cienie)'];
-  showToast(`⚡ Jakość: ${desc[qualMode]}`);
+  applyQualityMode((qualMode + 1) % 5, false);
 }
 
 function handleViewportOrOrientationChange() {
@@ -9903,8 +10242,7 @@ canvas.addEventListener('webglcontextrestored', () => {
   resize(true);
   if (typeof scheduleHudLayout === 'function') scheduleHudLayout();
 }, false);
-resize(true);
-syncQualityUI();
+applyQualityMode(qualMode, true);
 
 
 // ===================== REAL-LIFE FLYING DRAGONS & WILD DEER ENGINE =====================
@@ -13682,6 +14020,19 @@ function frame(now) {
   gl.uniform1f(loc.uWinter, isWinterSeason() ? 1.0 : 0.0);
   gl.uniform1f(loc.uCarGloss, 0.0);
   gl.uniform1f(loc.uSnowMode, 0.0);
+  _frameU.sunDir[0] = tm.sunDir[0]/sl; _frameU.sunDir[1] = tm.sunDir[1]/sl; _frameU.sunDir[2] = tm.sunDir[2]/sl;
+  _frameU.sunCol[0] = tm.sunCol[0] + lFl * 0.95; _frameU.sunCol[1] = tm.sunCol[1] + lFl * 1.05; _frameU.sunCol[2] = tm.sunCol[2] + lFl * 1.35;
+  _frameU.ambCol[0] = tm.ambCol[0] + lFl * 0.72; _frameU.ambCol[1] = tm.ambCol[1] + lFl * 0.80; _frameU.ambCol[2] = tm.ambCol[2] + lFl * 1.05;
+  _frameU.fogCol[0] = clamp(tm.fog[0] + lFl * 0.45, 0, 1); _frameU.fogCol[1] = clamp(tm.fog[1] + lFl * 0.50, 0, 1); _frameU.fogCol[2] = clamp(tm.fog[2] + lFl * 0.65, 0, 1);
+  _frameU.camPos[0] = eye[0]; _frameU.camPos[1] = eye[1]; _frameU.camPos[2] = eye[2];
+  _frameU.fogStart = activeFogStart; _frameU.fogEnd = activeFogEnd;
+  _frameU.firePos[0] = fireLX; _frameU.firePos[1] = fireLY; _frameU.firePos[2] = fireLZ; _frameU.firePos[3] = fireLInt;
+  _frameU.shadowStrength = shadowActive ? tm.shadowStrength : 0.0;
+  _frameU.shadowTexel = 1.0 / SHADOW_SIZE;
+  _frameU.shadowQuality = shadowQuality;
+  _frameU.cloudTime = timeSec;
+  _frameU.snowDepth = getActiveSnowM();
+  _frameU.winter = isWinterSeason() ? 1.0 : 0.0;
 
   if (shadowActive) {
     gl.activeTexture(gl.TEXTURE0);
@@ -14800,7 +15151,7 @@ function updateBdotLabels(vpMat, eye) {
 }
 
 // ===================== ROTATION-SAFE STATE PERSISTENCE (v52) =====================
-const STATE_STORAGE_KEY = 'radziejewo3d_state_v60';
+const STATE_STORAGE_KEY = 'radziejewo3d_state_v62';
 function serializeGameState() {
   try {
     const dr0 = dragons && dragons[0] ? dragons[0] : null;
@@ -14996,12 +15347,13 @@ syncModeUI();
   // Clear old drawer chrome (keeping hidden legacy nodes safe if needed)
   pm.innerHTML = `
     <div class="set-header">
-      <span class="set-title">⚙️ Ustawienia — Radziejewo 3D v60</span>
+      <span class="set-title">⚙️ Ustawienia — Radziejewo 3D v62</span>
       <button type="button" class="set-close" id="btnClosePmV53" title="Zamknij (ESC)">✕</button>
     </div>
     <div class="set-tabs" role="tablist">
       <button type="button" class="set-tab active" data-tab="world">🌍 Świat i BDOT</button>
       <button type="button" class="set-tab" data-tab="weather">☀️ Czas i Pogoda</button>
+      <button type="button" class="set-tab" data-tab="graphics">🖥️ Grafika i GPU</button>
       <button type="button" class="set-tab" data-tab="controls">🎮 Sterowanie i HUD</button>
       <button type="button" class="set-tab" data-tab="teleports">📍 Teleporty</button>
       <button type="button" class="set-tab" data-tab="egib">📊 EGiB 2026</button>
@@ -15018,6 +15370,58 @@ syncModeUI();
       <div class="set-pane set-grid-2" data-pane="weather">
         <div id="setTimeSlot"></div>
         <div id="setStormSlot"></div>
+      </div>
+      <div class="set-pane set-grid-2" data-pane="graphics">
+        <div class="set-card" id="setGfxGpuCard">
+          <div class="set-card-title">🖥️ Akceleracja sprzętowa GPU i Pełny ekran</div>
+          <div class="gfx-row">
+            <label for="chkHwAccel" class="gfx-lbl">⚡ Akceleracja sprzętowa GPU (High-Performance)
+              <span class="gfx-sub">Wymusza profil wysokiej wydajności GPU, MSAA i pełne cienie 2048px</span>
+            </label>
+            <input type="checkbox" id="chkHwAccel">
+          </div>
+          <div class="gfx-row">
+            <div class="gfx-lbl">🖥️ Tryb pełnoekranowy (Fullscreen)
+              <span class="gfx-sub" id="gfxFsStatus">Tryb okienkowy</span>
+            </div>
+            <button type="button" class="gfx-btn" id="btnFullscreenGfx">⛶ Pełny ekran</button>
+          </div>
+          <div class="gfx-stat-box" id="gfxGpuInfoBox">Wykrywanie karty graficznej...</div>
+        </div>
+        <div class="set-card" id="setGfxQualityCard">
+          <div class="set-card-title">🎚️ Rozdzielczość i Jakość detali</div>
+          <div class="gfx-row">
+            <label for="selResPreset" class="gfx-lbl">📐 Rozdzielczość renderowania
+              <span class="gfx-sub">Natywna dopasowana do ekranu lub stały profil HD–4K</span>
+            </label>
+            <select id="selResPreset" class="gfx-select">
+              <option value="auto">Auto (Natywna)</option>
+              <option value="720p">720p (1280×720)</option>
+              <option value="1080p">1080p (1920×1080)</option>
+              <option value="1440p">1440p (2560×1440)</option>
+              <option value="2160p">4K (3840×2160)</option>
+            </select>
+          </div>
+          <div class="gfx-row">
+            <label for="rngResScale" class="gfx-lbl">🔍 Skala rozdzielczości: <span id="lblResScale">100%</span>
+              <span class="gfx-sub">Mnożnik pikseli (50%–150%) dla płynności lub ostrości</span>
+            </label>
+            <input type="range" id="rngResScale" min="50" max="150" step="5" value="100" style="width:120px;">
+          </div>
+          <div style="padding-top:8px;">
+            <div class="gfx-lbl">✨ Jakość detali (Low → Ultra)
+              <span class="gfx-sub">Kontroluje cienie, zasięg widzenia (mgłę) oraz zasięg detali LOD0</span>
+            </div>
+            <div class="gfx-seg" id="gfxQualSeg">
+              <button type="button" class="gfx-seg-btn" data-q="1">Low</button>
+              <button type="button" class="gfx-seg-btn" data-q="2">Medium</button>
+              <button type="button" class="gfx-seg-btn" data-q="3">High</button>
+              <button type="button" class="gfx-seg-btn" data-q="4">Ultra</button>
+              <button type="button" class="gfx-seg-btn" data-q="0">Auto</button>
+            </div>
+          </div>
+          <div class="gfx-stat-box" id="gfxResReadout">Bufor WebGL: —</div>
+        </div>
       </div>
       <div class="set-pane set-grid-2" data-pane="controls">
         <div class="set-card" id="setActionsCard">
@@ -15083,6 +15487,113 @@ syncModeUI();
       if (e.target.closest('.tp-item')) closeSettingsModal();
     });
   }
+
+  // Wire Graphics & GPU controls (Hardware Acceleration, Fullscreen, Resolution, Details Quality)
+  window.syncGraphicsSettingsUI = function syncGraphicsSettingsUI() {
+    const chkHw = document.getElementById('chkHwAccel');
+    if (chkHw) chkHw.checked = !!gfxHwAccelPref;
+    const selRes = document.getElementById('selResPreset');
+    if (selRes) selRes.value = gfxResPreset;
+    const rngSc = document.getElementById('rngResScale');
+    const lblSc = document.getElementById('lblResScale');
+    if (rngSc) rngSc.value = String(Math.round(gfxResScale * 100));
+    if (lblSc) lblSc.textContent = Math.round(gfxResScale * 100) + '%';
+    const segBtns = document.querySelectorAll('#gfxQualSeg .gfx-seg-btn');
+    segBtns.forEach(btn => btn.classList.toggle('active', Number(btn.dataset.q) === qualMode));
+    const fsBtn = document.getElementById('btnFullscreenGfx');
+    const fsSt = document.getElementById('gfxFsStatus');
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (fsBtn) fsBtn.textContent = isFs ? '↙ Wyjdź z pełnego ekranu' : '⛶ Pełny ekran';
+    if (fsSt) fsSt.textContent = isFs ? 'Aktywny pełny ekran (ESC aby wyjść)' : 'Tryb okienkowy';
+    const gpuBox = document.getElementById('gfxGpuInfoBox');
+    if (gpuBox) {
+      const shortGpu = (typeof gpuRendererName === 'string' ? gpuRendererName : 'WebGL').replace(/^ANGLE \((.*)\)$/, '$1');
+      const reloadHint = (gfxHwAccelPref !== gfxContextHwAccelAtBoot)
+        ? '<br><span style="color:#fcd34d;">↻ Odśwież stronę, aby w pełni przełączyć kontekst WebGL (powerPreference / MSAA).</span>'
+        : '';
+      const badge = (!isSoftwareGPU && gfxHwAccelPref)
+        ? (isNvidiaGPU ? '<span class="gfx-badge">🟢 NVIDIA GPU + ' + (isWebGL2 ? 'WebGL 2.0' : 'WebGL 1.0') + '</span>'
+                       : '<span class="gfx-badge">✓ Akceleracja GPU (' + (isWebGL2 ? 'WebGL 2.0' : 'WebGL 1.0') + ')</span>')
+        : '<span class="gfx-badge warn">⚠️ Tryb lekki / programowy</span>';
+      const instTxt = (instTreeProg && gfxHwAccelPref) ? 'AKTYWNE (≤5 draw calls)' : 'Wyłączone';
+      const anisoTxt = gpuAnisoMax > 0 ? (gpuAnisoMax + '×') : 'Brak';
+      const depthTxt = isWebGL2 ? '24-bit' : '16-bit';
+      gpuBox.innerHTML = badge + '<br><b>Adapter:</b> ' + shortGpu
+        + '<br><b>Instancing GPU:</b> ' + instTxt + ' &nbsp;|&nbsp; <b>Anizotropia:</b> ' + anisoTxt
+        + '<br><b>Mapa cieni:</b> ' + SHADOW_SIZE + '×' + SHADOW_SIZE + ' px (' + depthTxt + ') &nbsp;|&nbsp; <b>HDR:</b> ' + (shadowQuality >= 1.5 ? 'ACES Filmic + Mie' : 'Standard')
+        + reloadHint;
+    }
+    const resBox = document.getElementById('gfxResReadout');
+    if (resBox) {
+      const dpr = (window.devicePixelRatio || 1).toFixed(2);
+      const shLabel = shadowFrameSkip === 0 ? 'Wyłączone' : (shadowFrameSkip === 2 ? 'Co 2. klatkę (1-tap)' : (shadowQuality > 2.5 ? 'Ultra 9-tap 3×3 PCF' : (shadowQuality >= 1.5 ? '5-tap PCF' : '1-tap')));
+      resBox.innerHTML = '<b>Bufor WebGL:</b> ' + canvas.width + ' × ' + canvas.height + ' px (DPR ' + dpr + ')<br>'
+        + '<b>Cienie:</b> ' + shLabel + ' &nbsp;|&nbsp; <b>Zasięg:</b> ' + Math.round(targetFogEnd) + ' m &nbsp;|&nbsp; <b>LOD0:</b> ' + Math.round(activeLod0Dist) + ' m';
+    }
+  };
+
+  const chkHwEl = document.getElementById('chkHwAccel');
+  if (chkHwEl) {
+    chkHwEl.addEventListener('change', () => {
+      gfxHwAccelPref = !!chkHwEl.checked;
+      applyQualityMode(qualMode, true);
+      showToast(gfxHwAccelPref
+        ? '⚡ Akceleracja sprzętowa GPU: WŁĄCZONA (pełne cienie i wydajność)'
+        : '🪶 Akceleracja sprzętowa GPU: WYŁĄCZONA (tryb oszczędny / bez cieni)');
+    });
+  }
+
+  const selResEl = document.getElementById('selResPreset');
+  if (selResEl) {
+    selResEl.addEventListener('change', () => {
+      gfxResPreset = selResEl.value || 'auto';
+      saveGfxPrefs();
+      resize(true);
+      showToast('📐 Rozdzielczość: ' + selResEl.options[selResEl.selectedIndex].text);
+    });
+  }
+
+  const rngScEl = document.getElementById('rngResScale');
+  if (rngScEl) {
+    rngScEl.addEventListener('input', () => {
+      gfxResScale = clamp(Number(rngScEl.value) / 100.0, 0.5, 1.5);
+      saveGfxPrefs();
+      resize(true);
+    });
+  }
+
+  const segEl = document.getElementById('gfxQualSeg');
+  if (segEl) {
+    segEl.addEventListener('click', (e) => {
+      const b = e.target.closest('.gfx-seg-btn');
+      if (!b) return;
+      applyQualityMode(Number(b.dataset.q), false);
+    });
+  }
+
+  const btnFsEl = document.getElementById('btnFullscreenGfx');
+  if (btnFsEl) {
+    btnFsEl.addEventListener('click', async () => {
+      try {
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        if (isFs) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        } else {
+          const el = document.documentElement;
+          if (el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' });
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+          else showToast('ℹ️ Przeglądarka nie obsługuje Fullscreen API (użyj F11)');
+        }
+      } catch (_) {
+        showToast('ℹ️ Pełny ekran zablokowany w tym widoku — otwórz plik HTML bezpośrednio i naciśnij F11');
+      }
+      setTimeout(() => { resize(true); syncGraphicsSettingsUI(); }, 120);
+    });
+  }
+  document.addEventListener('fullscreenchange', () => { resize(true); syncGraphicsSettingsUI(); });
+  document.addEventListener('webkitfullscreenchange', () => { resize(true); syncGraphicsSettingsUI(); });
+  syncGraphicsSettingsUI();
 
   // Tab switching
   const tabs = Array.from(pm.querySelectorAll('.set-tab'));
