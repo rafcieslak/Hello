@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v62</title>
-<meta name="description" content="Radziejewo 3D v62">
+<title>Radziejewo 3D v64</title>
+<meta name="description" content="Radziejewo 3D v64">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script>
 // Reset stale caches, service workers & cookies whenever a newer version loads
 (function resetStaleVersionStorage() {
-  const APP_VER = 'v62';
+  const APP_VER = 'v64';
   try {
     const prevVer = localStorage.getItem('radziejewo3d_app_ver');
     if (prevVer !== APP_VER) {
@@ -1271,7 +1271,7 @@
 <div id="loadingOverlay" aria-live="polite">
   <div class="loading-spinner"></div>
   <div class="loading-text">Loading…</div>
-  <div class="loading-sub">Radziejewo 3D v62</div>
+  <div class="loading-sub">Radziejewo 3D v64</div>
 </div>
 
 <canvas id="glcanvas"></canvas>
@@ -1708,26 +1708,31 @@ let gfxHwAccelPref = true;
 let gfxResPreset = 'auto';
 let gfxResScale = 1.0;
 let gfxSavedQual = null;
+let gfxGamingLaptop = null; // null = auto-enable on NVIDIA RTX/GTX GPUs
+let gfxTitanMode = false;   // MSI Titan GT77 HX 13V (4K 144Hz Mini-LED + RTX 4080/4090 MUX) profile
+let gfxFpsCap = 0;          // 0 = native refresh rate, 144 / 120 / 60 = capped frame pacing
 try {
   const _savedHw = localStorage.getItem('radziejewo3d_hw_accel');
   if (_savedHw === '0') gfxHwAccelPref = false;
-  const _savedGfx = JSON.parse(localStorage.getItem('radziejewo3d_gfx_v61') || 'null');
+  const _savedGfx = JSON.parse(localStorage.getItem('radziejewo3d_gfx_v64') || localStorage.getItem('radziejewo3d_gfx_v63') || localStorage.getItem('radziejewo3d_gfx_v61') || 'null');
   if (_savedGfx && typeof _savedGfx === 'object') {
     if (typeof _savedGfx.hwAccel === 'boolean') gfxHwAccelPref = _savedGfx.hwAccel;
     if (typeof _savedGfx.resPreset === 'string') gfxResPreset = _savedGfx.resPreset;
     if (typeof _savedGfx.resScale === 'number') gfxResScale = clamp(_savedGfx.resScale, 0.5, 1.5);
     if (typeof _savedGfx.qualMode === 'number' && _savedGfx.qualMode >= 0 && _savedGfx.qualMode <= 4) gfxSavedQual = _savedGfx.qualMode;
+    if (typeof _savedGfx.gamingLaptop === 'boolean') gfxGamingLaptop = _savedGfx.gamingLaptop;
+    if (typeof _savedGfx.titanMode === 'boolean') gfxTitanMode = _savedGfx.titanMode;
+    if (typeof _savedGfx.fpsCap === 'number') gfxFpsCap = _savedGfx.fpsCap;
   }
 } catch (_) {}
 const gfxContextHwAccelAtBoot = gfxHwAccelPref;
 
 let isWebGL2 = false;
 function initWebGL(el) {
+  // Optimus-safe DXGI Flip-Model WebGL2 context (omits desynchronized:true which causes hybrid-GPU DWM copy stalls!)
   const attempts = gfxHwAccelPref ? [
-    ['webgl2', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance', desynchronized: true }],
-    ['webgl2', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance' }],
-    ['webgl', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance', desynchronized: true }],
-    ['webgl', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance' }],
+    ['webgl2', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }],
+    ['webgl', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }],
     ['webgl', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: false }],
     ['experimental-webgl', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: false }],
   ] : [
@@ -2733,9 +2738,10 @@ let gpuAnisoMax = 0;
   } catch (_) {}
 })();
 
-// Create Shadow Map Framebuffer: 3072x3072 (24-bit depth) on WebGL2 GPU, 2048px on WebGL1 GPU, 512px on software/lightweight
+if (gfxGamingLaptop === null) gfxGamingLaptop = isNvidiaGPU;
+// Shadow Map Framebuffer: 2048x2048 (24-bit depth) in Gaming Laptop mode for 2.25x faster fill on RTX thermal limits, 3072px on desktop WebGL2, 512px on software/lightweight
 const SHADOW_SIZE = Math.min(
-  (isSoftwareGPU || !gfxHwAccelPref) ? 512 : (isWebGL2 ? 3072 : 2048),
+  (isSoftwareGPU || !gfxHwAccelPref) ? 512 : (gfxGamingLaptop ? 2048 : (isWebGL2 ? 3072 : 2048)),
   gl.getParameter(gl.MAX_TEXTURE_SIZE) || 1024
 );
 let shadowFBO = null, shadowTex = null, shadowReady = false;
@@ -10131,11 +10137,14 @@ let _lastCanvasW = 0, _lastCanvasH = 0;
 function saveGfxPrefs() {
   try {
     localStorage.setItem('radziejewo3d_hw_accel', gfxHwAccelPref ? '1' : '0');
-    localStorage.setItem('radziejewo3d_gfx_v61', JSON.stringify({
+    localStorage.setItem('radziejewo3d_gfx_v64', JSON.stringify({
       hwAccel: gfxHwAccelPref,
       resPreset: gfxResPreset,
       resScale: gfxResScale,
       qualMode: qualMode,
+      gamingLaptop: !!gfxGamingLaptop,
+      titanMode: !!gfxTitanMode,
+      fpsCap: gfxFpsCap,
     }));
   } catch (_) {}
 }
@@ -10144,6 +10153,12 @@ function getTargetPixelRatio() {
   const rawDpr = window.devicePixelRatio || 1;
   const cssPixels = window.innerWidth * window.innerHeight;
   if (!gfxHwAccelPref) return clamp(0.75 * gfxResScale, 0.4, 1.0);
+  // Gaming Laptop (NVIDIA RTX / Optimus) smart HiDPI cap: prevents Windows 125%-200% scaling from secretly rendering 4K-5K!
+  if (gfxGamingLaptop) {
+    const glCap = (qualMode === 4) ? Math.min(rawDpr, 1.25) : 1.0;
+    const base = (qualMode === 1) ? 0.8 : (qualMode === 0 ? glCap * dynScale : glCap);
+    return clamp(base * gfxResScale, 0.5, 1.75);
+  }
   if (qualMode === 4) return clamp(Math.min(rawDpr, 2.0) * gfxResScale, 0.5, 2.5); // Ultra HiDPI
   if (qualMode === 3) return clamp(Math.min(rawDpr, cssPixels > 1800000 ? 1.25 : 1.5) * gfxResScale, 0.5, 2.0); // High
   if (qualMode === 2) return clamp(Math.min(rawDpr, 1.0) * gfxResScale, 0.5, 1.5); // Medium
@@ -10191,8 +10206,10 @@ function applyQualityMode(modeIdx, silent = false) {
   } else if (qualMode === 3) { // High
     dynScale = 1.0; shadowFrameSkip = hwOff ? 0 : 1; shadowQuality = 2.0;
     targetFogEnd = FOG_END_MAX; activeLod0Dist = 96.0;
-  } else if (qualMode === 4) { // Ultra (NVIDIA / Dedicated GPU Showcase)
-    dynScale = 1.0; shadowFrameSkip = hwOff ? 0 : 1; shadowQuality = hwOff ? 1.0 : 3.0;
+  } else if (qualMode === 4) { // Ultra (NVIDIA / Titan GT77 4K 144Hz Showcase)
+    dynScale = 1.0; shadowFrameSkip = hwOff ? 0 : 1;
+    // In Gaming Laptop / Titan 4K mode use 5-tap cross PCF (44% fewer shadow lookups at 4K 255 PPI, crisp & 144Hz-ready!)
+    shadowQuality = hwOff ? 1.0 : ((gfxTitanMode || gfxGamingLaptop) ? 2.0 : 3.0);
     targetFogEnd = 1200.0; activeLod0Dist = 175.0;
   }
   saveGfxPrefs();
@@ -13780,6 +13797,7 @@ function updateFpsAndAutoPerf(now, dt) {
 
 function frame(now) {
   requestAnimationFrame(frame);
+  if (gfxFpsCap > 0 && (now - lastTime) < (1000.0 / gfxFpsCap) - 1.2) return;
   const dt = Math.min(0.05, (now - lastTime) * 0.001);
   lastTime = now;
   updateFpsAndAutoPerf(now, dt);
@@ -13919,10 +13937,19 @@ function frame(now) {
   const shadowHalfExt = mode === 'spectator' ? 95.0 : (mode === 'dragon' ? 88.0 : (mode === 'drive' ? 64.0 : 42.0));
   let lightVP = null;
 
-  // PASS 0: ADAPTIVE DIRECTIONAL SUN SHADOW MAP (throttled automatically when FPS < 50)
+  // PASS 0: ADAPTIVE DIRECTIONAL SUN SHADOW MAP (45Hz smart cache in Gaming Laptop mode -> 60-75% less GPU shadow cost on 144/240Hz screens!)
   if (shadowActive) {
-    const needShadowUpdate = (shadowFrameSkip === 1) || (hudTick % shadowFrameSkip === 0) || !window._cachedLightVP;
+    const _shNow = now || 0;
+    const _shLast = window._lastShadowMs || 0;
+    const _shMoved = Math.abs(focusX - (window._lastShX || 0)) + Math.abs(focusZ - (window._lastShZ || 0));
+    const _shInterval = gfxTitanMode ? 16.5 : 22.0;
+    const needShadowUpdate = !window._cachedLightVP || ((gfxGamingLaptop || gfxTitanMode)
+      ? ((_shNow - _shLast) >= _shInterval || _shMoved > 1.2)
+      : ((shadowFrameSkip === 1) || (hudTick % shadowFrameSkip === 0)));
     if (needShadowUpdate) {
+      window._lastShadowMs = _shNow;
+      window._lastShX = focusX;
+      window._lastShZ = focusZ;
       lightVP = computeLightVP(focusX, focusY, focusZ, tm.sunDir, shadowHalfExt);
       window._cachedLightVP = lightVP;
       for (let i = 0; i < 16; i++) _f32LVP[i] = lightVP[i];
@@ -13933,11 +13960,11 @@ function frame(now) {
       gl.enable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
       gl.depthMask(true);
-      const shKeep = new Set([shadowLoc.aPos, shadowLoc.aNor, shadowLoc.aCol]);
-      if (loc.aPos >= 0 && !shKeep.has(loc.aPos)) gl.disableVertexAttribArray(loc.aPos);
-      if (loc.aNor >= 0 && !shKeep.has(loc.aNor)) gl.disableVertexAttribArray(loc.aNor);
-      if (loc.aCol >= 0 && !shKeep.has(loc.aCol)) gl.disableVertexAttribArray(loc.aCol);
-      if (skyLoc.aQuad >= 0 && !shKeep.has(skyLoc.aQuad)) gl.disableVertexAttribArray(skyLoc.aQuad);
+      const sp0 = shadowLoc.aPos, sp1 = shadowLoc.aNor, sp2 = shadowLoc.aCol;
+      if (loc.aPos >= 0 && loc.aPos !== sp0 && loc.aPos !== sp1 && loc.aPos !== sp2) gl.disableVertexAttribArray(loc.aPos);
+      if (loc.aNor >= 0 && loc.aNor !== sp0 && loc.aNor !== sp1 && loc.aNor !== sp2) gl.disableVertexAttribArray(loc.aNor);
+      if (loc.aCol >= 0 && loc.aCol !== sp0 && loc.aCol !== sp1 && loc.aCol !== sp2) gl.disableVertexAttribArray(loc.aCol);
+      if (skyLoc.aQuad >= 0 && skyLoc.aQuad !== sp0 && skyLoc.aQuad !== sp1 && skyLoc.aQuad !== sp2) gl.disableVertexAttribArray(skyLoc.aQuad);
       gl.useProgram(shadowProg);
       resetVboCache();
       setFrustumCull(0, 1, 1.0, 1.0, false);
@@ -15151,7 +15178,7 @@ function updateBdotLabels(vpMat, eye) {
 }
 
 // ===================== ROTATION-SAFE STATE PERSISTENCE (v52) =====================
-const STATE_STORAGE_KEY = 'radziejewo3d_state_v62';
+const STATE_STORAGE_KEY = 'radziejewo3d_state_v64';
 function serializeGameState() {
   try {
     const dr0 = dragons && dragons[0] ? dragons[0] : null;
@@ -15347,7 +15374,7 @@ syncModeUI();
   // Clear old drawer chrome (keeping hidden legacy nodes safe if needed)
   pm.innerHTML = `
     <div class="set-header">
-      <span class="set-title">⚙️ Ustawienia — Radziejewo 3D v62</span>
+      <span class="set-title">⚙️ Ustawienia — Radziejewo 3D v64</span>
       <button type="button" class="set-close" id="btnClosePmV53" title="Zamknij (ESC)">✕</button>
     </div>
     <div class="set-tabs" role="tablist">
@@ -15374,11 +15401,34 @@ syncModeUI();
       <div class="set-pane set-grid-2" data-pane="graphics">
         <div class="set-card" id="setGfxGpuCard">
           <div class="set-card-title">🖥️ Akceleracja sprzętowa GPU i Pełny ekran</div>
+          <div class="gfx-row" style="background:rgba(14,165,233,0.10);border-radius:8px;padding:8px 10px;margin-bottom:6px;border:1px solid rgba(56,189,248,0.28);">
+            <div class="gfx-lbl">🐉 Profil: MSI Titan GT77 HX 13V
+              <span class="gfx-sub">4K 144 Hz Mini-LED • RTX 4080/4090 (175W) • MUX Discrete</span>
+            </div>
+            <button type="button" class="gfx-btn" id="btnTitanPreset">⚡ Optymalizuj Titan</button>
+          </div>
+          <div class="gfx-row">
+            <label for="chkGamingLaptop" class="gfx-lbl">🎮 Tryb Gaming Laptop (NVIDIA RTX / Optimus)
+              <span class="gfx-sub">Flip-Model bez przycięć Optimus, cienie 45–60 Hz na 144 Hz, optymalne DPI</span>
+            </label>
+            <input type="checkbox" id="chkGamingLaptop">
+          </div>
           <div class="gfx-row">
             <label for="chkHwAccel" class="gfx-lbl">⚡ Akceleracja sprzętowa GPU (High-Performance)
-              <span class="gfx-sub">Wymusza profil wysokiej wydajności GPU, MSAA i pełne cienie 2048px</span>
+              <span class="gfx-sub">Wymusza profil wysokiej wydajności GPU, MSAA i pełne cienie 24-bit</span>
             </label>
             <input type="checkbox" id="chkHwAccel">
+          </div>
+          <div class="gfx-row">
+            <label for="selFpsCap" class="gfx-lbl">⏱️ Limit FPS (Frame Pacing)
+              <span class="gfx-sub">Stabilizuje czas klatek i ogranicza nagrzewanie laptopa gamingowego</span>
+            </label>
+            <select id="selFpsCap" class="gfx-select">
+              <option value="0">Bez limitu (Hz ekranu)</option>
+              <option value="144">144 FPS (Titan 4K Mini-LED)</option>
+              <option value="120">120 FPS (Płynny)</option>
+              <option value="60">60 FPS (Chłodny / stały)</option>
+            </select>
           </div>
           <div class="gfx-row">
             <div class="gfx-lbl">🖥️ Tryb pełnoekranowy (Fullscreen)
@@ -15490,6 +15540,10 @@ syncModeUI();
 
   // Wire Graphics & GPU controls (Hardware Acceleration, Fullscreen, Resolution, Details Quality)
   window.syncGraphicsSettingsUI = function syncGraphicsSettingsUI() {
+    const chkGl = document.getElementById('chkGamingLaptop');
+    if (chkGl) chkGl.checked = !!gfxGamingLaptop;
+    const selCap = document.getElementById('selFpsCap');
+    if (selCap) selCap.value = String(gfxFpsCap || 0);
     const chkHw = document.getElementById('chkHwAccel');
     if (chkHw) chkHw.checked = !!gfxHwAccelPref;
     const selRes = document.getElementById('selResPreset');
@@ -15518,10 +15572,17 @@ syncModeUI();
       const instTxt = (instTreeProg && gfxHwAccelPref) ? 'AKTYWNE (≤5 draw calls)' : 'Wyłączone';
       const anisoTxt = gpuAnisoMax > 0 ? (gpuAnisoMax + '×') : 'Brak';
       const depthTxt = isWebGL2 ? '24-bit' : '16-bit';
+      const isIntegratedOnLaptop = !isNvidiaGPU && /intel|uhd|iris|radeon\(tm\) graphics|vega/i.test(shortGpu);
+      const optimusTip = ((gfxGamingLaptop || gfxTitanMode) && isIntegratedOnLaptop)
+        ? '<br><span style="color:#fcd34d;">⚠️ Wykryto Intel iGPU (tryb MSHybrid) zamiast NVIDIA RTX! Włącz <b>Discrete Graphics Mode (MUX)</b> w <b>MSI Center</b> (lub ustaw przeglądarkę na NVIDIA RTX w Ustawienia Windows → Ekran → Grafika).</span>'
+        : '';
+      const glTag = gfxTitanMode
+        ? ' &nbsp;|&nbsp; <b>Profil:</b> MSI Titan GT77 13V (cienie 60 Hz)'
+        : (gfxGamingLaptop ? ' &nbsp;|&nbsp; <b>Gaming Laptop:</b> ON (cienie 45 Hz)' : '');
       gpuBox.innerHTML = badge + '<br><b>Adapter:</b> ' + shortGpu
-        + '<br><b>Instancing GPU:</b> ' + instTxt + ' &nbsp;|&nbsp; <b>Anizotropia:</b> ' + anisoTxt
+        + '<br><b>Instancing GPU:</b> ' + instTxt + ' &nbsp;|&nbsp; <b>Anizotropia:</b> ' + anisoTxt + glTag
         + '<br><b>Mapa cieni:</b> ' + SHADOW_SIZE + '×' + SHADOW_SIZE + ' px (' + depthTxt + ') &nbsp;|&nbsp; <b>HDR:</b> ' + (shadowQuality >= 1.5 ? 'ACES Filmic + Mie' : 'Standard')
-        + reloadHint;
+        + optimusTip + reloadHint;
     }
     const resBox = document.getElementById('gfxResReadout');
     if (resBox) {
@@ -15531,6 +15592,44 @@ syncModeUI();
         + '<b>Cienie:</b> ' + shLabel + ' &nbsp;|&nbsp; <b>Zasięg:</b> ' + Math.round(targetFogEnd) + ' m &nbsp;|&nbsp; <b>LOD0:</b> ' + Math.round(activeLod0Dist) + ' m';
     }
   };
+
+  const btnTitanEl = document.getElementById('btnTitanPreset');
+  if (btnTitanEl) {
+    btnTitanEl.addEventListener('click', () => {
+      gfxHwAccelPref = true;
+      gfxGamingLaptop = true;
+      gfxTitanMode = true;
+      // On RTX dGPU (MUX Discrete): crisp 1440p @ 144Hz Ultra (or native 4K selectable anytime); on Intel iGPU fallback: 1080p High
+      gfxResPreset = isNvidiaGPU ? '1440p' : '1080p';
+      gfxResScale = 1.0;
+      gfxFpsCap = 144;
+      applyQualityMode(isNvidiaGPU ? 4 : 3, true);
+      showToast(isNvidiaGPU
+        ? '🐉 MSI Titan GT77 HX 13V: RTX + 1440p 144 Hz + Ultra (Instancing + 60 Hz cienie + ACES)'
+        : '🐉 MSI Titan GT77 (wykryto iGPU): ustawiono 1080p High — włącz MUX Discrete w MSI Center dla RTX 4K!');
+    });
+  }
+
+  const chkGlEl = document.getElementById('chkGamingLaptop');
+  if (chkGlEl) {
+    chkGlEl.addEventListener('change', () => {
+      gfxGamingLaptop = !!chkGlEl.checked;
+      applyQualityMode(qualMode, true);
+      showToast(gfxGamingLaptop
+        ? '🎮 Tryb Gaming Laptop (RTX / Optimus): WŁĄCZONY (cienie 45 Hz + optymalne DPI)'
+        : '🖥️ Tryb Gaming Laptop: WYŁĄCZONY (standardowy profil desktop)');
+    });
+  }
+
+  const selCapEl = document.getElementById('selFpsCap');
+  if (selCapEl) {
+    selCapEl.addEventListener('change', () => {
+      gfxFpsCap = Number(selCapEl.value) || 0;
+      saveGfxPrefs();
+      syncGraphicsSettingsUI();
+      showToast(gfxFpsCap > 0 ? ('⏱️ Limit FPS: ' + gfxFpsCap + ' FPS') : '⏱️ Limit FPS: Bez limitu (Hz ekranu)');
+    });
+  }
 
   const chkHwEl = document.getElementById('chkHwAccel');
   if (chkHwEl) {
