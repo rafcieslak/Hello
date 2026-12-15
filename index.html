@@ -3,8 +3,58 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v53</title>
-<meta name="description" content="Radziejewo 3D v53">
+<title>Radziejewo 3D v54</title>
+<meta name="description" content="Radziejewo 3D v54">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<script>
+// Reset stale caches, service workers & cookies whenever a newer version loads
+(function resetStaleVersionStorage() {
+  const APP_VER = 'v54';
+  try {
+    const prevVer = localStorage.getItem('radziejewo3d_app_ver');
+    if (prevVer !== APP_VER) {
+      // Clear all cookies for current host/path
+      try {
+        const cookies = document.cookie ? document.cookie.split(';') : [];
+        for (let i = 0; i < cookies.length; i++) {
+          const eq = cookies[i].indexOf('=');
+          const name = (eq > -1 ? cookies[i].slice(0, eq) : cookies[i]).trim();
+          if (name) {
+            document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
+            document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT';
+          }
+        }
+      } catch (_) {}
+      // Clear Cache Storage API entries
+      try {
+        if ('caches' in window && caches.keys) {
+          caches.keys().then(keys => Promise.all(keys.map(k => caches.delete(k)))).catch(() => {});
+        }
+      } catch (_) {}
+      // Unregister stale service workers
+      try {
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          navigator.serviceWorker.getRegistrations().then(regs => {
+            for (const r of regs) r.unregister().catch(() => {});
+          }).catch(() => {});
+        }
+      } catch (_) {}
+      // Remove stale state keys from older versions
+      try {
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+          const k = sessionStorage.key(i);
+          if (k && k.startsWith('radziejewo3d_') && k !== 'radziejewo3d_state_v54') {
+            sessionStorage.removeItem(k);
+          }
+        }
+      } catch (_) {}
+      localStorage.setItem('radziejewo3d_app_ver', APP_VER);
+    }
+  } catch (_) {}
+})();
+</script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; touch-action: none; }
@@ -1064,9 +1114,57 @@
   body.ui-landscape.ui-mobile .set-header { padding: 7px 12px; }
   body.ui-landscape.ui-mobile .set-tabs { padding: 6px 10px; }
   body.ui-landscape.ui-mobile .set-body { padding: 9px 12px; }
+
+  /* Immediate lightweight Loading overlay (dismissed on first rendered 3D frame) */
+  #loadingOverlay {
+    position: fixed; inset: 0; z-index: 9999;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: #0b1220; color: #f1f5f9;
+    font-family: system-ui, -apple-system, sans-serif;
+    pointer-events: auto;
+  }
+  .loading-spinner {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 3px solid rgba(56, 189, 248, 0.22);
+    border-top-color: #38bdf8;
+    animation: r3dSpin 0.8s linear infinite;
+  }
+  @keyframes r3dSpin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 16px; font-weight: 700; letter-spacing: 0.6px; color: #e2e8f0; }
+  .loading-sub { font-size: 11px; color: #94a3b8; }
+
+  /* v54 Portrait fix: allow action button rows to wrap cleanly into 2 neat rows above joysticks (zero hiding behind sticks!) */
+  body.ui-portrait #touchRight,
+  body.ui-portrait.dragon-flight #touchRight {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    z-index: 42 !important;
+  }
+  body.ui-portrait #touchRight .t-row,
+  body.ui-portrait.dragon-flight #touchRight .t-row {
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    max-width: 100% !important;
+  }
+  body.ui-portrait #touchRight .t-btn,
+  body.ui-portrait.dragon-flight #touchRight .t-btn {
+    min-width: 52px !important;
+    height: 32px !important;
+    padding: 0 8px !important;
+    font-size: 11px !important;
+  }
 </style>
 </head>
 <body>
+<div id="loadingOverlay" aria-live="polite">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">Loading…</div>
+  <div class="loading-sub">Radziejewo 3D v54</div>
+</div>
 
 <canvas id="glcanvas"></canvas>
 <div id="lightningFlash"></div>
@@ -1393,8 +1491,8 @@
   </div>
 </div>
 
-<script src="https://rafcieslak.github.io/Hello/data_furniture.js"></script>
-<script src="https://rafcieslak.github.io/Hello/data_world.js"></script>
+<script src="https://rafcieslak.github.io/Hello/data_furniture.js?v=54"></script>
+<script src="https://rafcieslak.github.io/Hello/data_world.js?v=54"></script>
 <script>
 (() => {
 // World, furniture, physics & wildlife data loaded from data_furniture.js and data_world.js
@@ -6830,7 +6928,8 @@ if (_btnToggleHud && _panelMgr) {
     _hudLayoutQueued = true;
     requestAnimationFrame(() => {
       _hudLayoutQueued = false;
-      layoutHud();
+      if (typeof window.__layoutHud === 'function') window.__layoutHud();
+      else layoutHud();
     });
   }
   function isVis(el) {
@@ -8102,6 +8201,7 @@ function syncModeUI() {
   if (tBtnFEl) { tBtnFEl.style.display = isSp ? 'none' : 'flex'; tBtnFEl.textContent = isDrg ? 'F Zejdź' : (isD ? 'F Wysiądź' : 'F Auto/Smok'); }
   const tBtnEEl = document.getElementById('tBtnE');
   if (tBtnEEl) { tBtnEEl.style.display = (isDrg || isSp) ? 'none' : 'flex'; tBtnEEl.textContent = isD ? 'G Brama' : 'E Drzwi'; }
+  if (typeof scheduleHudLayout === 'function') scheduleHudLayout();
   const tagP = document.getElementById('tagPlaid');
   const tagF = document.getElementById('tagFalcon');
   const tBtnF = document.getElementById('tBtnFalcon');
@@ -12868,6 +12968,12 @@ function frame(now) {
     updateCar(dt);
   }
 
+  if (!window.__r3dFirstFrameRendered) {
+    window.__r3dFirstFrameRendered = true;
+    const lo = document.getElementById('loadingOverlay');
+    if (lo) { lo.style.display = 'none'; lo.remove(); }
+  }
+
   // Compute Camera Eye & Target (with live user FOV slider)
   const baseFovRad = userFovDeg * (Math.PI / 180.0);
   let eye, ctr, fov = baseFovRad;
@@ -13736,7 +13842,7 @@ function updateBdotLabels(vpMat, eye) {
 }
 
 // ===================== ROTATION-SAFE STATE PERSISTENCE (v52) =====================
-const STATE_STORAGE_KEY = 'radziejewo3d_state_v53';
+const STATE_STORAGE_KEY = 'radziejewo3d_state_v54';
 function serializeGameState() {
   try {
     const dr0 = dragons && dragons[0] ? dragons[0] : null;
@@ -13928,7 +14034,7 @@ syncModeUI();
   // Clear old drawer chrome (keeping hidden legacy nodes safe if needed)
   pm.innerHTML = `
     <div class="set-header">
-      <span class="set-title">⚙️ Ustawienia — Radziejewo 3D v53</span>
+      <span class="set-title">⚙️ Ustawienia — Radziejewo 3D v54</span>
       <button type="button" class="set-close" id="btnClosePmV53" title="Zamknij (ESC)">✕</button>
     </div>
     <div class="set-tabs" role="tablist">
@@ -14107,8 +14213,8 @@ syncModeUI();
     let touchTopY = vh - 10;
     if (vis(touchRight)) {
       if (isPortrait) {
-        // Portrait: place action keys cleanly ABOVE joysticks (or bottom if no joystick) so they NEVER collide on 360-412px width!
-        const keysBottom = maxStickH > 0 ? Math.round(maxStickH + 8) : 10;
+        // Portrait: strictly ABOVE the tallest active joystick (with 14px margin), wrapping cleanly into 1-2 centered rows
+        const keysBottom = maxStickH > 0 ? Math.ceil(maxStickH + 14) : 10;
         touchRight.style.left = Math.round(vw * 0.5) + 'px';
         touchRight.style.maxWidth = Math.round(vw - 16) + 'px';
         touchRight.style.setProperty('bottom', keysBottom + 'px', 'important');
@@ -14122,6 +14228,7 @@ syncModeUI();
         touchRight.style.maxWidth = Math.round(corridorW) + 'px';
         touchRight.style.setProperty('bottom', '8px', 'important');
       }
+      // Force accurate post-wrap measurement so activeBotHud never overlaps wrapped rows
       touchTopY = touchRight.getBoundingClientRect().top;
     }
 
