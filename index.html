@@ -3,15 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Radziejewo 3D v64</title>
-<meta name="description" content="Radziejewo 3D v64">
+<title>Radziejewo 3D v67</title>
+<meta name="description" content="Radziejewo 3D v67">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <script>
 // Reset stale caches, service workers & cookies whenever a newer version loads
 (function resetStaleVersionStorage() {
-  const APP_VER = 'v64';
+  const APP_VER = 'v67';
   try {
     const prevVer = localStorage.getItem('radziejewo3d_app_ver');
     if (prevVer !== APP_VER) {
@@ -1271,7 +1271,7 @@
 <div id="loadingOverlay" aria-live="polite">
   <div class="loading-spinner"></div>
   <div class="loading-text">Loading…</div>
-  <div class="loading-sub">Radziejewo 3D v64</div>
+  <div class="loading-sub">Radziejewo 3D v67</div>
 </div>
 
 <canvas id="glcanvas"></canvas>
@@ -1296,7 +1296,9 @@
   <div class="pm-row"><label><input type="checkbox" id="chkThrottle"> 🔥 Panel Przepustnicy (Smok)</label></div>
   <div class="pm-row"><label><input type="checkbox" id="chkSticks" checked> 🕹️ Joysticki Lotu (Smok)</label></div>
   <div class="pm-sec">Świat</div>
-  <div class="pm-row"><label><input type="checkbox" id="chkOrthoOn" checked> 🛰️ Fotoortomapa 3D (WŁ / WYŁ)</label></div>
+  <div class="pm-row"><label><input type="checkbox" id="chkOrthoOn"> 🛰️ Fotoortomapa 3D (WŁ / WYŁ)</label></div>
+  <div class="pm-row"><label><input type="checkbox" id="chkPlotGrassOn" checked> 🌿 Trawa 3D na działce 254/102 (WŁ / WYŁ)</label></div>
+  <div class="pm-row"><label><input type="checkbox" id="chkCropsOn" checked> 🌾 Zboża i uprawy 3D — pszenica, rzepak, żyto (WŁ / WYŁ)</label></div>
   <div class="pm-row"><label><input type="checkbox" id="chkBuildingsOn" checked> 🏘️ Budynki 3D (WŁ / WYŁ)</label></div>
   <div class="pm-row"><label><input type="checkbox" id="chkNmptForestOn" checked> 🌲 Las NMPT 3D — N-34-73-B-d-1-1 (4569 drzew)</label></div>
   <div class="pm-row"><label><input type="checkbox" id="chkLidarTerrainOn" checked> 📡 Teren LiDAR 3D + Budynki/Drzewa (WŁ / WYŁ)</label></div>
@@ -1783,6 +1785,8 @@ const vsSrc = `
   uniform mat4 uLightVP;
   uniform float uSnowDepth;
   uniform float uSnowMode;
+  uniform float uCloudTime;
+  uniform float uWindAmt;
   varying vec3 vNor;
   varying vec4 vCol;
   varying vec3 vWorldPos;
@@ -1848,6 +1852,30 @@ const vsSrc = `
   void main() {
     vec4 wp = uModel * vec4(aPos, 1.0);
     vec3 wNor = (uModel * vec4(aNor, 0.0)).xyz;
+    // Gentle breeze sway on forest tree foliage (Mode 5, excludes brown bark trunks)
+    if (uSnowMode > 4.5 && uSnowMode < 5.5) {
+      bool isBarkV = (aCol.r > aCol.g + 0.035 && aCol.g > aCol.b + 0.02 && aCol.r < 0.56);
+      if (!isBarkV) {
+        float wStr = 0.45 + uWindAmt * 1.45;
+        float ph = uCloudTime * (1.25 + uWindAmt * 1.15) + wp.x * 0.19 + wp.z * 0.15;
+        float ph2 = uCloudTime * (2.6 + uWindAmt * 1.6) + wp.y * 0.85 - wp.x * 0.42;
+        wp.x += (sin(ph) * 0.095 + sin(ph2) * 0.030) * wStr;
+        wp.z += (cos(ph * 0.88 + 0.5) * 0.075 + cos(ph2 * 0.92) * 0.024) * wStr;
+      }
+    }
+    // Wind-driven surface waves on Lake Borzechowskie & swimming pool (Mode 6, liquid water)
+    if (uSnowMode > 5.5) {
+      float iceFade = 1.0 - smoothstep(0.005, 0.10, uSnowDepth);
+      if (iceFade > 0.01) {
+        float isPoolW = step(-2.0, wp.y);
+        float amp = mix(0.045 + uWindAmt * 0.095, 0.010 + uWindAmt * 0.014, isPoolW) * iceFade;
+        float tW = uCloudTime * (1.35 + uWindAmt * 1.45);
+        float w1 = sin(wp.x * 0.34 + wp.z * 0.24 + tW * 1.15);
+        float w2 = cos(wp.x * 0.22 - wp.z * 0.42 + tW * 0.88) * 0.65;
+        float w3 = sin(wp.x * 0.78 + wp.z * 0.64 - tW * 1.85) * 0.30;
+        wp.y += (w1 + w2 + w3) * amp;
+      }
+    }
     float sLift = calcSnowLift(wp.xyz, normalize(wNor + vec3(0.0, 0.0001, 0.0)), aCol, uSnowDepth, uSnowMode);
     wp.y += sLift;
     vWorldPos = wp.xyz;
@@ -1888,6 +1916,7 @@ const fsSrc = `
   uniform float uReceiveShadow;
   uniform float uShadowQuality;
   uniform float uCloudTime;
+  uniform float uWindAmt;
   uniform float uIndoorLightOn;
   uniform vec4 uLightPos[12];
   uniform vec4 uLightCol[12];
@@ -2155,16 +2184,54 @@ const fsSrc = `
       cloudMod = 1.0 - smoothstep(0.32, 0.88, cw) * 0.13 * uShadowStrength;
     }
 
-    // Crisp sun specular sheen + sunlit winter snow-crystal sparkle glints + automotive clearcoat
+    // Animated wind waves, ripples, Fresnel sky reflection & crisp sun reflection on water (Mode 6)
     vec3 viewDir = normalize(uCamPos - vWorldPos);
+    float waterLiquid = 0.0;
+    if (uSnowMode > 5.5) {
+      float iceAmtW = (uWinter > 0.5) ? smoothstep(0.005, 0.12, uSnowDepth) : 0.0;
+      waterLiquid = 1.0 - iceAmtW;
+      if (waterLiquid > 0.02) {
+        float isPoolF = step(-2.0, vWorldPos.y);
+        float wSpd = 1.15 + uWindAmt * 1.65;
+        float wAmp = mix(0.095 + uWindAmt * 0.155, 0.042 + uWindAmt * 0.055, isPoolF) * waterLiquid;
+        float t = uCloudTime * wSpd;
+        vec2 pW = vWorldPos.xz;
+        // 5 layered directional wind waves + high-frequency capillary ripples
+        float p1 = pW.x * 0.42 + pW.y * 0.29 + t * 1.25;
+        float p2 = pW.x * 0.27 - pW.y * 0.51 + t * 0.95;
+        float p3 = pW.x * 1.15 + pW.y * 0.88 - t * 2.15;
+        float p4 = pW.x * 2.35 - pW.y * 1.92 + t * 3.10;
+        float p5 = pW.x * 4.40 + pW.y * 3.70 - t * 4.25;
+        float dHx = (cos(p1)*0.42 + cos(p2)*0.27*0.72 + cos(p3)*1.15*0.34 + cos(p4)*2.35*0.16 + cos(p5)*4.40*0.07) * wAmp;
+        float dHz = (cos(p1)*0.29 - cos(p2)*0.51*0.72 + cos(p3)*0.88*0.34 - cos(p4)*1.92*0.16 + cos(p5)*3.70*0.07) * wAmp;
+        n = normalize(vec3(-dHx, 1.0, -dHz));
+        ndl = max(dot(n, uSunDir), 0.0);
+        // Subtle wave-trough depth color modulation + wind-crest sheen
+        float crest = smoothstep(0.55, 1.35, sin(p1) * 0.65 + sin(p2) * 0.50 + sin(p3) * 0.30);
+        vec3 deepCol = mix(vec3(0.03, 0.13, 0.21), vec3(0.05, 0.32, 0.44), isPoolF);
+        baseCol = mix(baseCol, mix(deepCol, baseCol * 1.15, 0.45 + 0.55 * crest), 0.52 * waterLiquid);
+        if (uWindAmt > 0.35 && isPoolF < 0.5) {
+          float foam = smoothstep(0.72, 1.0, crest) * smoothstep(0.35, 0.95, uWindAmt) * 0.32 * waterLiquid;
+          baseCol = mix(baseCol, vec3(0.86, 0.92, 0.97), foam);
+        }
+      }
+    }
+
+    // Crisp sun specular sheen + sunlit winter snow-crystal sparkle glints + water sun reflection + automotive clearcoat
     float spec = 0.0;
     vec3 envRefl = vec3(0.0);
     if (ndl > 0.01 && sunVis > 0.02) {
       vec3 halfVec = normalize(uSunDir + viewDir);
       float ndh = max(dot(n, halfVec), 0.0);
       spec = pow(ndh, 28.0) * 0.16 * ndl * sunVis;
+      if (waterLiquid > 0.02) {
+        // Dual-lobe solar glitter path across wind-rippled waves
+        float sunElev = smoothstep(-0.04, 0.18, uSunDir.y);
+        float wGlint = (pow(ndh, 210.0) * 2.55 + pow(ndh, 34.0) * 0.68) * (0.35 + 0.65 * sunElev) * sunVis * waterLiquid;
+        spec += wGlint;
+      }
       if (uCarGloss > 0.01) {
-        // Dual-lobe metallic clearcoat highlight for smooth curved Tesla panels & glass
+        // Dual-lobe metallic clearcoat highlight for smooth curved car panels & glass
         spec += (pow(ndh, 96.0) * 0.72 + pow(ndh, 22.0) * 0.22) * uCarGloss * (0.25 + 0.75 * ndl) * sunVis;
       }
       if (snowCov > 0.25) {
@@ -2173,12 +2240,22 @@ const fsSrc = `
         spec += glint;
       }
     }
+    if (waterLiquid > 0.02) {
+      vec3 rDirW = reflect(-viewDir, n);
+      float ndvW = max(dot(n, viewDir), 0.0);
+      float fresW = 0.04 + 0.96 * pow(1.0 - ndvW, 4.6);
+      vec3 skyRefW = mix(uFogCol * 0.92, mix(uFogCol, uAmbCol * 1.65, smoothstep(-0.05, 0.62, rDirW.y)), 0.78);
+      float sunRefAlign = pow(max(dot(normalize(rDirW), uSunDir), 0.0), 42.0);
+      float horizonGlow = exp(-abs(rDirW.y) * 7.5) * 0.28;
+      envRefl += (skyRefW + uSunCol * (horizonGlow + sunRefAlign * 1.65 * sunVis)) * fresW * 0.88 * waterLiquid;
+      baseAlpha = mix(baseAlpha, clamp(baseAlpha + fresW * 0.26, 0.68, 0.96), waterLiquid);
+    }
     if (uCarGloss > 0.01) {
       vec3 rDir = reflect(-viewDir, n);
       float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 3.4);
       vec3 skyRef = mix(uFogCol * 0.85, mix(uFogCol, uAmbCol * 1.55, smoothstep(-0.08, 0.65, rDir.y)), 0.75);
       float horizonBand = exp(-abs(rDir.y) * 9.0) * 0.24;
-      envRefl = (skyRef + uSunCol * horizonBand) * (0.14 + 0.56 * fres) * uCarGloss;
+      envRefl += (skyRef + uSunCol * horizonBand) * (0.14 + 0.56 * fres) * uCarGloss;
     }
 
     // Physically grounded shadow response (snow reflects luminous cool-blue sky ambient in shadows)
@@ -2642,6 +2719,7 @@ const loc = {
   uReceiveShadow: gl.getUniformLocation(prog, 'uReceiveShadow'),
   uShadowQuality: gl.getUniformLocation(prog, 'uShadowQuality'),
   uCloudTime: gl.getUniformLocation(prog, 'uCloudTime'),
+  uWindAmt: gl.getUniformLocation(prog, 'uWindAmt'),
   uIndoorLightOn: gl.getUniformLocation(prog, 'uIndoorLightOn'),
   uLightPos: gl.getUniformLocation(prog, 'uLightPos[0]'),
   uLightCol: gl.getUniformLocation(prog, 'uLightCol[0]'),
@@ -2794,7 +2872,7 @@ const _frameU = {
   sunDir: [0.4, 0.8, 0.4], sunCol: [1, 1, 1], ambCol: [0.3, 0.35, 0.4], fogCol: [0.6, 0.7, 0.85],
   camPos: [0, 5, 0], fogStart: 120, fogEnd: 820, firePos: [0, 0, 0, 0],
   shadowStrength: 0.7, shadowTexel: 1 / 2048, shadowQuality: 2.0, cloudTime: 0,
-  snowDepth: 0, winter: 0,
+  snowDepth: 0, winter: 0, windAmt: 0.20,
 };
 
 if (hasGpuInstancing) {
@@ -2808,6 +2886,8 @@ if (hasGpuInstancing) {
       attribute vec3 aInstTint;
       uniform mat4 uVP;
       uniform mat4 uLightVP;
+      uniform float uCloudTime;
+      uniform float uWindAmt;
       varying vec3 vNor;
       varying vec4 vCol;
       varying vec3 vWorldPos;
@@ -2817,7 +2897,14 @@ if (hasGpuInstancing) {
         float c = cos(aInstPosYaw.w);
         float s = sin(aInstPosYaw.w);
         vec3 p = vec3(aPos.x * aInstScale.x, aPos.y * aInstScale.y, aPos.z * aInstScale.x);
-        vec3 wp = vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z) + aInstPosYaw.xyz;
+        // Gentle organic wind sway anchored at trunk base (p.y <= 0.8 stays planted)
+        float hFlex = smoothstep(0.75, 6.2, p.y);
+        float wStr = 0.48 + uWindAmt * 1.55;
+        float tPh = uCloudTime * (1.20 + uWindAmt * 1.15) + aInstPosYaw.x * 0.17 + aInstPosYaw.z * 0.13;
+        float leafPh = uCloudTime * (2.65 + uWindAmt * 1.75) + p.y * 0.85 + p.x * 0.65;
+        float swayX = (sin(tPh) * 0.12 + sin(leafPh) * 0.032) * wStr * hFlex * hFlex;
+        float swayZ = (cos(tPh * 0.86 + 0.55) * 0.09 + cos(leafPh * 0.92) * 0.025) * wStr * hFlex * hFlex;
+        vec3 wp = vec3(c * p.x + s * p.z + swayX, p.y, -s * p.x + c * p.z + swayZ) + aInstPosYaw.xyz;
         vec3 wn = vec3(c * aNor.x + s * aNor.z, aNor.y, -s * aNor.x + c * aNor.z);
         vWorldPos = wp;
         vNor = wn;
@@ -2861,6 +2948,7 @@ if (hasGpuInstancing) {
         uReceiveShadow: gl.getUniformLocation(ip, 'uReceiveShadow'),
         uShadowQuality: gl.getUniformLocation(ip, 'uShadowQuality'),
         uCloudTime: gl.getUniformLocation(ip, 'uCloudTime'),
+        uWindAmt: gl.getUniformLocation(ip, 'uWindAmt'),
         uIndoorLightOn: gl.getUniformLocation(ip, 'uIndoorLightOn'),
         uClipPlane: gl.getUniformLocation(ip, 'uClipPlane'),
         uSnowDepth: gl.getUniformLocation(ip, 'uSnowDepth'),
@@ -3889,6 +3977,8 @@ const teslaBuf = (function buildHighDetailTesla() {
             a1 = [i,j]; b1 = [i1,j1]; c1 = [i1,j];
             a2 = [i,j]; b2 = [i,j1]; c2 = [i1,j1];
           }
+          const p00 = grid[i][j], p10 = grid[i1][j], p11 = grid[i1][j1], p01 = grid[i][j1];
+          const qCol = colFn ? colFn([(p00[0]+p10[0]+p11[0]+p01[0])*0.25, (p00[1]+p10[1]+p11[1]+p01[1])*0.25, (p00[2]+p10[2]+p11[2]+p01[2])*0.25]) : col;
           const emit = (ia, ib, ic) => {
             const pa = grid[ia[0]][ia[1]], pb = grid[ib[0]][ib[1]], pc = grid[ic[0]][ic[1]];
             const ux = pb[0]-pa[0], uy = pb[1]-pa[1], uz = pb[2]-pa[2];
@@ -3898,7 +3988,7 @@ const teslaBuf = (function buildHighDetailTesla() {
             vnor[ia[0]][ia[1]][0] += nx; vnor[ia[0]][ia[1]][1] += ny; vnor[ia[0]][ia[1]][2] += nz;
             vnor[ib[0]][ib[1]][0] += nx; vnor[ib[0]][ib[1]][1] += ny; vnor[ib[0]][ib[1]][2] += nz;
             vnor[ic[0]][ic[1]][0] += nx; vnor[ic[0]][ic[1]][1] += ny; vnor[ic[0]][ic[1]][2] += nz;
-            tris.push([ia, ib, ic]);
+            tris.push([ia, ib, ic, qCol]);
           };
           emit(a1, b1, c1);
           emit(a2, b2, c2);
@@ -3912,10 +4002,9 @@ const teslaBuf = (function buildHighDetailTesla() {
         }
       }
       for (let k = 0; k < tris.length; k++) {
-        const [ia, ib, ic] = tris[k];
+        const [ia, ib, ic, cc] = tris[k];
         const pa = grid[ia[0]][ia[1]], pb = grid[ib[0]][ib[1]], pc = grid[ic[0]][ic[1]];
         const na = vnor[ia[0]][ia[1]], nb = vnor[ib[0]][ib[1]], nc = vnor[ic[0]][ic[1]];
-        const cc = colFn ? colFn([(pa[0]+pb[0]+pc[0])/3, (pa[1]+pb[1]+pc[1])/3, (pa[2]+pb[2]+pc[2])/3]) : col;
         this.addTri(pa, pb, pc, na, nb, nc, cc);
       }
     }
@@ -4161,8 +4250,8 @@ const teslaBuf = (function buildHighDetailTesla() {
   body.addBox( 0.21, 0.26, 0.445, 0.555, 2.571, 2.587, COL_PLATE_B);
 
   // 4. SCULPTED REAR LIFTGATE, BUMPER, DIFFUSER & ACTIVE GLOSS-BLACK SPOILER
-  const tRear = linspace(0.0, 1.0, 13);
-  const uRear = linspace(-1.0, 1.0, 23);
+  const tRear = linspace(0.0, 1.0, 21);
+  const uRear = linspace(-1.0, 1.0, 29);
   const rearG = new Array(tRear.length);
   const wTopR = evalLowerBodyPt(-2.50, 1.0, 1.0)[0], wBotR = evalLowerBodyPt(-2.50, 0.0, 1.0)[0];
   for (let i = 0; i < tRear.length; i++) {
@@ -4179,12 +4268,10 @@ const teslaBuf = (function buildHighDetailTesla() {
       rearG[i][j] = [u * w, yPt, zPt];
     }
   }
-  const rearCol = (mid) => {
-    if (mid[1] < 0.44) return COL_PIANO;
-    if (mid[1] > 0.96 && mid[1] < 1.03 && Math.abs(mid[0]) < 0.62) return COL_TRIM_BLK;
-    return COL_PAINT;
-  };
+  const rearCol = (mid) => (mid[1] < 0.43) ? COL_PIANO : COL_PAINT;
   body.addSmoothGrid(rearG, COL_PAINT, false, false, true, rearCol);
+  // Clean offset rear liftgate accent trim bar (no jagged color-split triangles on curved tail!)
+  body.addBox(-0.56, 0.56, 0.978, 1.008, -2.516, -2.494, COL_TRIM_BLK);
 
   for (const fx of [-0.42, -0.15, 0.15, 0.42]) body.addBox(fx - 0.015, fx + 0.015, 0.24, 0.39, -2.515, -2.39, COL_PIANO);
   body.addBox(-0.26, 0.26, 0.64, 0.75, -2.532, -2.505, COL_PLATE_W);
@@ -4278,17 +4365,17 @@ const teslaBuf = (function buildHighDetailTesla() {
     body.addBox(Math.min(ph[0], ph[0]+side*0.018), Math.max(ph[0], ph[0]+side*0.018), ph[1]-0.016, ph[1]+0.016, -0.17, 0.01, COL_TRIM_BLK);
   }
 
-  // Center roof spine beam between Falcon Wing hinges
-  const zSpn = linspace(-1.26, -0.18, 12), uSpn = linspace(-1.0, 1.0, 7);
+  // Center roof spine beam between Falcon Wing hinges (cleanly raised to prevent roof Z-fighting)
+  const zSpn = linspace(-1.26, -0.18, 16), uSpn = linspace(-1.0, 1.0, 9);
   const spnG = new Array(zSpn.length);
   for (let i = 0; i < zSpn.length; i++) {
     const yt = catmullRom(Y_TOP_PTS, zSpn[i]);
-    spnG[i] = uSpn.map(u => [u * 0.198, yt - 0.008 * u * u + 0.005, zSpn[i]]);
+    spnG[i] = uSpn.map(u => [u * 0.198, yt - 0.008 * u * u + 0.012, zSpn[i]]);
   }
   body.addSmoothGrid(spnG, COL_PIANO, false, false, false);
 
-  // 6. BIG-SKY PANORAMIC WINDSHIELD, ROOF & CURVED SIDE GLASS
-  const zPan = linspace(-2.22, 1.14, 34), uPan = linspace(-1.0, 1.0, 19);
+  // 6. BIG-SKY PANORAMIC WINDSHIELD, ROOF & CURVED SIDE GLASS (smooth uniform tint, zero Z-fighting)
+  const zPan = linspace(-2.22, 1.14, 44), uPan = linspace(-1.0, 1.0, 25);
   const panG = new Array(zPan.length);
   for (let i = 0; i < zPan.length; i++) {
     const z = zPan[i], wr = catmullRom(W_ROOF_PTS, z) - 0.032, yt = catmullRom(Y_TOP_PTS, z);
@@ -4303,11 +4390,12 @@ const teslaBuf = (function buildHighDetailTesla() {
     }
   }
   glass.addSmoothGrid(
-    panG, COL_GLASS, false, false, false,
-    mid => (mid[2] > -1.35 && mid[2] < 0.25) ? COL_GLASS_RF : COL_GLASS,
+    panG, COL_GLASS_RF, false, false, false,
+    null,
     (i, j, i1, j1) => {
-      const zm = 0.5 * (zPan[i] + zPan[i1]), um = 0.5 * (uPan[j] + uPan[j1]);
-      return !(zm > -1.14 && zm < -0.28 && Math.abs(um) > 0.25);
+      const zm = 0.5 * (zPan[i] + zPan[i1]);
+      // Cut out entire Falcon Wing + center spine zone cleanly so zero coplanar roof triangles overlap
+      return !(zm > -1.25 && zm < -0.19);
     }
   );
 
@@ -4375,12 +4463,8 @@ const teslaBuf = (function buildHighDetailTesla() {
         fwIn[i][j] = [wx - side*0.022 - px, wy - 0.032 - py, z - pz];
       }
     }
-    fmesh.addSmoothGrid(fwG, [0.06, 0.11, 0.17, 1.0], false, false, side > 0, mid => {
-      const ax = Math.abs(mid[0] + px), wy = mid[1] + py;
-      if (ax > 0.68 && ax < 0.77 && wy > 1.56) return COL_PAINT;
-      if (wy > 1.62) return [0.04, 0.07, 0.12, 1.0];
-      return [0.06, 0.11, 0.17, 1.0];
-    });
+    // Uniform sleek dark panoramic glass on Falcon Wing roof (no stray white paint triangles on roof!)
+    fmesh.addSmoothGrid(fwG, [0.045, 0.08, 0.135, 1.0], false, false, side > 0);
     fmesh.addSmoothGrid(fwIn, COL_DASH, false, false, side < 0);
   }
 
@@ -4659,6 +4743,8 @@ const audiBuf = (function buildHighDetailAudiA4B8() {
             a1 = [i,j]; b1 = [i1,j1]; c1 = [i1,j];
             a2 = [i,j]; b2 = [i,j1]; c2 = [i1,j1];
           }
+          const p00 = grid[i][j], p10 = grid[i1][j], p11 = grid[i1][j1], p01 = grid[i][j1];
+          const qCol = colFn ? colFn([(p00[0]+p10[0]+p11[0]+p01[0])*0.25, (p00[1]+p10[1]+p11[1]+p01[1])*0.25, (p00[2]+p10[2]+p11[2]+p01[2])*0.25]) : col;
           const emit = (ia, ib, ic) => {
             const pa = grid[ia[0]][ia[1]], pb = grid[ib[0]][ib[1]], pc = grid[ic[0]][ic[1]];
             const ux = pb[0]-pa[0], uy = pb[1]-pa[1], uz = pb[2]-pa[2];
@@ -4668,7 +4754,7 @@ const audiBuf = (function buildHighDetailAudiA4B8() {
             vnor[ia[0]][ia[1]][0] += nx; vnor[ia[0]][ia[1]][1] += ny; vnor[ia[0]][ia[1]][2] += nz;
             vnor[ib[0]][ib[1]][0] += nx; vnor[ib[0]][ib[1]][1] += ny; vnor[ib[0]][ib[1]][2] += nz;
             vnor[ic[0]][ic[1]][0] += nx; vnor[ic[0]][ic[1]][1] += ny; vnor[ic[0]][ic[1]][2] += nz;
-            tris.push([ia, ib, ic]);
+            tris.push([ia, ib, ic, qCol]);
           };
           emit(a1, b1, c1);
           emit(a2, b2, c2);
@@ -4682,10 +4768,9 @@ const audiBuf = (function buildHighDetailAudiA4B8() {
         }
       }
       for (let k = 0; k < tris.length; k++) {
-        const [ia, ib, ic] = tris[k];
+        const [ia, ib, ic, cc] = tris[k];
         const pa = grid[ia[0]][ia[1]], pb = grid[ib[0]][ib[1]], pc = grid[ic[0]][ic[1]];
         const na = vnor[ia[0]][ia[1]], nb = vnor[ib[0]][ib[1]], nc = vnor[ic[0]][ic[1]];
-        const cc = colFn ? colFn([(pa[0]+pb[0]+pc[0])/3, (pa[1]+pb[1]+pc[1])/3, (pa[2]+pb[2]+pc[2])/3]) : col;
         this.addTri(pa, pb, pc, na, nb, nc, cc);
       }
     }
@@ -4972,7 +5057,7 @@ const audiBuf = (function buildHighDetailAudiA4B8() {
   }
 
   // 4. REAR BUMPER, PLATINUM DIFFUSER, DUAL CHROME EXHAUSTS & AVANT TRUNK
-  const vRr = linspace(0.0, 1.0, 9), uRr = linspace(-1.0, 1.0, 23);
+  const vRr = linspace(0.0, 1.0, 15), uRr = linspace(-1.0, 1.0, 29);
   const rearBumpG = new Array(vRr.length);
   for (let i = 0; i < vRr.length; i++) {
     const v = vRr[i], sB = v * 0.62, pE = evalLowerBodyPt(-2.34, sB, 1.0);
@@ -5006,7 +5091,7 @@ const audiBuf = (function buildHighDetailAudiA4B8() {
   body.addBox(-0.68, 0.68, 0.58, 0.62, -2.28, -2.20, COL_ALU);
 
   // 5. FULL PAINTED AVANT ROOF, BRUSHED-ALUMINUM ROOF RAILS, PILLARS & HANDLES
-  const zRf = linspace(-1.78, 0.36, 18), uRf = linspace(-1.0, 1.0, 15);
+  const zRf = linspace(-1.78, 0.36, 26), uRf = linspace(-1.0, 1.0, 21);
   const rfG = new Array(zRf.length);
   for (let i = 0; i < zRf.length; i++) {
     const z = zRf[i], wr = catmullRom(W_ROOF_PTS, z), yt = catmullRom(Y_TOP_PTS, z);
@@ -5682,6 +5767,476 @@ const treeBufs = [
   makeBuf(WILDLIFE.trees.birch),
   makeBuf(WILDLIFE.trees.maple),
 ];
+
+// ===================== SMOOTH CONNECTED DRAGON MODEL (v67) =====================
+// Replaces disconnected flat-shaded pieces with smooth-shaded lofted elliptical segments
+// and matching spherical ball-and-socket joints at every pivot (neck, head, jaw, wings, tail, legs).
+(function buildSmoothConnectedDragon() {
+  const C_SCALE = [0.62, 0.66, 0.62];   // neutral base tinted cleanly by dr.tint
+  const C_DARK  = [0.44, 0.48, 0.45];   // dorsal ridge & wing spars
+  const C_BELLY = [0.88, 0.84, 0.72];   // warm pale underbelly
+  const C_MEMB  = [0.54, 0.46, 0.42];   // leathery wing membrane
+  const C_HORN  = [0.34, 0.31, 0.27];   // smooth dark horns & claws
+  const C_EYE   = [1.00, 0.84, 0.20];   // glowing golden eyes
+
+  function addSmoothLoft(P, N, C, segs, rings, dorsalBoost = 0.0) {
+    // rings: array of { x, y, z, rx, ry, colTop, colBot }
+    const nR = rings.length;
+    const gridP = [], gridN = [], gridC = [];
+    for (let ri = 0; ri < nR; ri++) {
+      const R = rings[ri];
+      const rp = [], rn = [], rc = [];
+      for (let si = 0; si <= segs; si++) {
+        const th = (si / segs) * Math.PI * 2.0;
+        const ct = Math.cos(th), st = Math.sin(th);
+        // Subtle smooth dorsal keel along top (st > 0.7)
+        const keel = (dorsalBoost > 0 && st > 0.70) ? dorsalBoost * Math.pow((st - 0.70) / 0.30, 1.8) * R.ry : 0.0;
+        const px = R.x + ct * R.rx;
+        const py = R.y + st * R.ry + keel;
+        const pz = R.z;
+        // Smooth radial normal
+        let nx = ct / Math.max(0.02, R.rx);
+        let ny = st / Math.max(0.02, R.ry);
+        let nz = 0.0;
+        // Blend tangent slope along Z for smooth longitudinal shading
+        const prev = rings[Math.max(0, ri - 1)], next = rings[Math.min(nR - 1, ri + 1)];
+        const dz = next.z - prev.z;
+        const drAvg = ((next.rx + next.ry) - (prev.rx + prev.ry)) * 0.5;
+        if (Math.abs(dz) > 1e-4) nz = -drAvg / dz;
+        const nl = Math.hypot(nx, ny, nz) || 1.0;
+        nx /= nl; ny /= nl; nz /= nl;
+
+        const bMix = clamp((-st - 0.15) / 0.75, 0.0, 1.0);
+        const topC = R.colTop || C_SCALE;
+        const botC = R.colBot || C_BELLY;
+        const cr = lerp(topC[0], botC[0], bMix);
+        const cg = lerp(topC[1], botC[1], bMix);
+        const cb = lerp(topC[2], botC[2], bMix);
+        rp.push([px, py, pz]);
+        rn.push([nx, ny, nz]);
+        rc.push([cr, cg, cb]);
+      }
+      gridP.push(rp); gridN.push(rn); gridC.push(rc);
+    }
+    for (let ri = 0; ri < nR - 1; ri++) {
+      for (let si = 0; si < segs; si++) {
+        const p00 = gridP[ri][si],     p10 = gridP[ri][si + 1];
+        const p01 = gridP[ri + 1][si], p11 = gridP[ri + 1][si + 1];
+        const n00 = gridN[ri][si],     n10 = gridN[ri][si + 1];
+        const n01 = gridN[ri + 1][si], n11 = gridN[ri + 1][si + 1];
+        const c00 = gridC[ri][si],     c10 = gridC[ri][si + 1];
+        const c01 = gridC[ri + 1][si], c11 = gridC[ri + 1][si + 1];
+        P.push(p00[0],p00[1],p00[2], p01[0],p01[1],p01[2], p11[0],p11[1],p11[2]);
+        N.push(n00[0],n00[1],n00[2], n01[0],n01[1],n01[2], n11[0],n11[1],n11[2]);
+        C.push(c00[0],c00[1],c00[2],1, c01[0],c01[1],c01[2],1, c11[0],c11[1],c11[2],1);
+        P.push(p00[0],p00[1],p00[2], p11[0],p11[1],p11[2], p10[0],p10[1],p10[2]);
+        N.push(n00[0],n00[1],n00[2], n11[0],n11[1],n11[2], n10[0],n10[1],n10[2]);
+        C.push(c00[0],c00[1],c00[2],1, c11[0],c11[1],c11[2],1, c10[0],c10[1],c10[2],1);
+      }
+    }
+  }
+
+  function addSmoothEllipsoid(P, N, C, cx, cy, cz, rx, ry, rz, segs, stacks, colTop, colBot) {
+    const cT = colTop || C_SCALE, cB = colBot || C_BELLY;
+    for (let st = 0; st < stacks; st++) {
+      const phi0 = (st / stacks) * Math.PI - Math.PI * 0.5;
+      const phi1 = ((st + 1) / stacks) * Math.PI - Math.PI * 0.5;
+      const cp0 = Math.cos(phi0), sp0 = Math.sin(phi0);
+      const cp1 = Math.cos(phi1), sp1 = Math.sin(phi1);
+      for (let sg = 0; sg < segs; sg++) {
+        const th0 = (sg / segs) * Math.PI * 2.0;
+        const th1 = ((sg + 1) / segs) * Math.PI * 2.0;
+        const pts = [
+          [cp0 * Math.cos(th0), sp0, cp0 * Math.sin(th0)],
+          [cp1 * Math.cos(th0), sp1, cp1 * Math.sin(th0)],
+          [cp1 * Math.cos(th1), sp1, cp1 * Math.sin(th1)],
+          [cp0 * Math.cos(th1), sp0, cp0 * Math.sin(th1)],
+        ];
+        const emit = (k) => {
+          const v = pts[k];
+          P.push(cx + v[0] * rx, cy + v[1] * ry, cz + v[2] * rz);
+          const nl = Math.hypot(v[0]/rx, v[1]/ry, v[2]/rz) || 1.0;
+          N.push((v[0]/rx)/nl, (v[1]/ry)/nl, (v[2]/rz)/nl);
+          const bm = clamp((-v[1] - 0.15) / 0.75, 0.0, 1.0);
+          C.push(lerp(cT[0], cB[0], bm), lerp(cT[1], cB[1], bm), lerp(cT[2], cB[2], bm), 1);
+        };
+        emit(0); emit(1); emit(2);
+        emit(0); emit(2); emit(3);
+      }
+    }
+  }
+
+  function addSmoothTube(P, N, C, segs, pts, col0, col1) {
+    // pts: array of [x, y, z, radius]
+    const nP = pts.length;
+    const rings = [];
+    for (let i = 0; i < nP; i++) {
+      const prev = pts[Math.max(0, i - 1)];
+      const cur  = pts[i];
+      const next = pts[Math.min(nP - 1, i + 1)];
+      let fx = next[0] - prev[0], fy = next[1] - prev[1], fz = next[2] - prev[2];
+      const fl = Math.hypot(fx, fy, fz) || 1.0;
+      fx /= fl; fy /= fl; fz /= fl;
+      const ux = Math.abs(fy) < 0.9 ? 0 : 1, uy = Math.abs(fy) < 0.9 ? 1 : 0, uz = 0;
+      let rx = uy * fz - uz * fy, ry = uz * fx - ux * fz, rz = ux * fy - uy * fx;
+      const rl = Math.hypot(rx, ry, rz) || 1.0;
+      rx /= rl; ry /= rl; rz /= rl;
+      const vx = fy * rz - fz * ry, vy = fz * rx - fx * rz, vz = fx * ry - fy * rx;
+      const t = i / Math.max(1, nP - 1);
+      const col = [lerp(col0[0], col1[0], t), lerp(col0[1], col1[1], t), lerp(col0[2], col1[2], t)];
+      const rad = cur[3];
+      const ringP = [], ringN = [];
+      for (let s = 0; s <= segs; s++) {
+        const a = (s / segs) * Math.PI * 2.0;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const nx = ca * rx + sa * vx, ny = ca * ry + sa * vy, nz = ca * rz + sa * vz;
+        ringP.push([cur[0] + nx * rad, cur[1] + ny * rad, cur[2] + nz * rad]);
+        ringN.push([nx, ny, nz]);
+      }
+      rings.push({ ringP, ringN, col });
+    }
+    for (let i = 0; i < nP - 1; i++) {
+      const r0 = rings[i], r1 = rings[i + 1];
+      for (let s = 0; s < segs; s++) {
+        const p00 = r0.ringP[s], p10 = r0.ringP[s + 1];
+        const p01 = r1.ringP[s], p11 = r1.ringP[s + 1];
+        const n00 = r0.ringN[s], n10 = r0.ringN[s + 1];
+        const n01 = r1.ringN[s], n11 = r1.ringN[s + 1];
+        const c0 = r0.col, c1 = r1.col;
+        P.push(p00[0],p00[1],p00[2], p01[0],p01[1],p01[2], p11[0],p11[1],p11[2]);
+        N.push(n00[0],n00[1],n00[2], n01[0],n01[1],n01[2], n11[0],n11[1],n11[2]);
+        C.push(c0[0],c0[1],c0[2],1, c1[0],c1[1],c1[2],1, c1[0],c1[1],c1[2],1);
+        P.push(p00[0],p00[1],p00[2], p11[0],p11[1],p11[2], p10[0],p10[1],p10[2]);
+        N.push(n00[0],n00[1],n00[2], n11[0],n11[1],n11[2], n10[0],n10[1],n10[2]);
+        C.push(c0[0],c0[1],c0[2],1, c1[0],c1[1],c1[2],1, c0[0],c0[1],c0[2],1);
+      }
+    }
+  }
+
+  function addSmoothPatch(P, N, C, grid, colA, colB) {
+    // grid: [rows][cols] of [x, y, z]
+    const nR = grid.length, nC = grid[0].length;
+    const norms = [];
+    for (let r = 0; r < nR; r++) {
+      const rowN = [];
+      for (let c = 0; c < nC; c++) {
+        const pL = grid[r][Math.max(0, c - 1)], pR = grid[r][Math.min(nC - 1, c + 1)];
+        const pD = grid[Math.max(0, r - 1)][c], pU = grid[Math.min(nR - 1, r + 1)][c];
+        const ux = pR[0] - pL[0], uy = pR[1] - pL[1], uz = pR[2] - pL[2];
+        const vx = pU[0] - pD[0], vy = pU[1] - pD[1], vz = pU[2] - pD[2];
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+        const nl = Math.hypot(nx, ny, nz) || 1.0;
+        rowN.push([nx / nl, ny / nl, nz / nl]);
+      }
+      norms.push(rowN);
+    }
+    for (let r = 0; r < nR - 1; r++) {
+      const tr0 = r / (nR - 1), tr1 = (r + 1) / (nR - 1);
+      const c0 = [lerp(colA[0], colB[0], tr0), lerp(colA[1], colB[1], tr0), lerp(colA[2], colB[2], tr0)];
+      const c1 = [lerp(colA[0], colB[0], tr1), lerp(colA[1], colB[1], tr1), lerp(colA[2], colB[2], tr1)];
+      for (let c = 0; c < nC - 1; c++) {
+        const p00 = grid[r][c], p10 = grid[r][c + 1], p01 = grid[r + 1][c], p11 = grid[r + 1][c + 1];
+        const n00 = norms[r][c], n10 = norms[r][c + 1], n01 = norms[r + 1][c], n11 = norms[r + 1][c + 1];
+        P.push(p00[0],p00[1],p00[2], p01[0],p01[1],p01[2], p11[0],p11[1],p11[2]);
+        N.push(n00[0],n00[1],n00[2], n01[0],n01[1],n01[2], n11[0],n11[1],n11[2]);
+        C.push(c0[0],c0[1],c0[2],1, c1[0],c1[1],c1[2],1, c1[0],c1[1],c1[2],1);
+        P.push(p00[0],p00[1],p00[2], p11[0],p11[1],p11[2], p10[0],p10[1],p10[2]);
+        N.push(n00[0],n00[1],n00[2], n11[0],n11[1],n11[2], n10[0],n10[1],n10[2]);
+        C.push(c0[0],c0[1],c0[2],1, c1[0],c1[1],c1[2],1, c0[0],c0[1],c0[2],1);
+      }
+    }
+  }
+
+  // 1. Smooth Continuous Torso (bodyGrounded + flight body with cleanly tucked limbs)
+  function buildTorso(includeFlightTuckedLegs) {
+    const P = [], N = [], C = [];
+    const stations = [
+      { x: 0, y: 0.04, z: -2.26, rx: 0.14, ry: 0.14 },
+      { x: 0, y: 0.04, z: -2.08, rx: 0.42, ry: 0.40 }, // exact tail1 socket overlap
+      { x: 0, y: 0.06, z: -1.68, rx: 0.54, ry: 0.50 },
+      { x: 0, y: 0.05, z: -1.24, rx: 0.68, ry: 0.58 }, // muscular haunches
+      { x: 0, y: 0.04, z: -0.60, rx: 0.62, ry: 0.54 }, // sleek waist
+      { x: 0, y: 0.08, z:  0.10, rx: 0.72, ry: 0.64 },
+      { x: 0, y: 0.14, z:  0.75, rx: 0.78, ry: 0.70 }, // deep broad chest
+      { x: 0, y: 0.20, z:  1.24, rx: 0.60, ry: 0.56 },
+      { x: 0, y: 0.26, z:  1.48, rx: 0.42, ry: 0.42 }, // exact neck1 socket overlap
+      { x: 0, y: 0.26, z:  1.66, rx: 0.18, ry: 0.18 },
+    ];
+    addSmoothLoft(P, N, C, 18, stations, 0.24);
+    // Integrated smooth shoulder/wing/hip muscle sockets so limbs & wings emerge organically
+    for (const sgn of [1, -1]) {
+      addSmoothEllipsoid(P, N, C, sgn * 0.55, 0.24,  0.55, 0.28, 0.24, 0.34, 12, 8, C_SCALE, C_SCALE);
+      addSmoothEllipsoid(P, N, C, sgn * 0.52, -0.02, 0.88, 0.26, 0.26, 0.28, 12, 8, C_SCALE, C_BELLY);
+      addSmoothEllipsoid(P, N, C, sgn * 0.54, -0.04, -1.24, 0.28, 0.28, 0.32, 12, 8, C_SCALE, C_BELLY);
+      if (includeFlightTuckedLegs) {
+        // Streamlined tucked flight limbs swept smoothly back against flanks
+        addSmoothTube(P, N, C, 10, [
+          [sgn * 0.52, -0.06,  0.86, 0.21],
+          [sgn * 0.58, -0.34,  0.46, 0.16],
+          [sgn * 0.50, -0.44,  0.02, 0.11],
+          [sgn * 0.44, -0.46, -0.20, 0.06],
+        ], C_SCALE, C_DARK);
+        addSmoothTube(P, N, C, 10, [
+          [sgn * 0.54, -0.08, -1.22, 0.23],
+          [sgn * 0.60, -0.36, -1.62, 0.17],
+          [sgn * 0.48, -0.46, -2.02, 0.11],
+          [sgn * 0.40, -0.48, -2.24, 0.06],
+        ], C_SCALE, C_DARK);
+      }
+    }
+    return makeBuf({ pos: P, nor: N, col: C });
+  }
+  dragonBuf.bodyGrounded = buildTorso(false);
+  dragonBuf.body = buildTorso(true);
+
+  // 2. Smooth Connected Neck 1 & Neck 2 with Spherical Ball-Joints at Both Ends
+  {
+    const P = [], N = [], C = [];
+    // Origin (0,0,0) -> (0, 0.30, 1.12)
+    addSmoothEllipsoid(P, N, C, 0, 0, 0, 0.41, 0.41, 0.41, 14, 10, C_SCALE, C_BELLY);
+    addSmoothLoft(P, N, C, 16, [
+      { x: 0, y: 0.00, z: -0.08, rx: 0.40, ry: 0.40 },
+      { x: 0, y: 0.08, z:  0.28, rx: 0.38, ry: 0.38 },
+      { x: 0, y: 0.19, z:  0.70, rx: 0.35, ry: 0.35 },
+      { x: 0, y: 0.30, z:  1.12, rx: 0.32, ry: 0.32 },
+    ], 0.22);
+    addSmoothEllipsoid(P, N, C, 0, 0.30, 1.12, 0.32, 0.32, 0.32, 14, 10, C_SCALE, C_BELLY);
+    dragonBuf.neck1 = makeBuf({ pos: P, nor: N, col: C });
+  }
+  {
+    const P = [], N = [], C = [];
+    // Origin (0,0,0) -> (0, 0.08, 0.98)
+    addSmoothEllipsoid(P, N, C, 0, 0, 0, 0.32, 0.32, 0.32, 14, 10, C_SCALE, C_BELLY);
+    addSmoothLoft(P, N, C, 16, [
+      { x: 0, y: 0.00, z: -0.06, rx: 0.32, ry: 0.32 },
+      { x: 0, y: 0.03, z:  0.30, rx: 0.30, ry: 0.30 },
+      { x: 0, y: 0.06, z:  0.66, rx: 0.28, ry: 0.27 },
+      { x: 0, y: 0.08, z:  0.98, rx: 0.26, ry: 0.25 },
+    ], 0.20);
+    addSmoothEllipsoid(P, N, C, 0, 0.08, 0.98, 0.26, 0.25, 0.26, 14, 10, C_SCALE, C_BELLY);
+    dragonBuf.neck2 = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // 3. Smooth Sculpted Head, Hinged Jaw & Eyes
+  {
+    const P = [], N = [], C = [];
+    addSmoothEllipsoid(P, N, C, 0, 0, 0, 0.27, 0.26, 0.27, 14, 10, C_SCALE, C_BELLY);
+    addSmoothLoft(P, N, C, 16, [
+      { x: 0, y: 0.02, z: -0.10, rx: 0.27, ry: 0.25 },
+      { x: 0, y: 0.08, z:  0.14, rx: 0.33, ry: 0.27 }, // cranium & brow
+      { x: 0, y: 0.07, z:  0.42, rx: 0.24, ry: 0.20 }, // bridge of snout
+      { x: 0, y: 0.05, z:  0.72, rx: 0.18, ry: 0.14 }, // upper snout
+      { x: 0, y: 0.04, z:  0.90, rx: 0.11, ry: 0.09 }, // rounded nose tip
+      { x: 0, y: 0.03, z:  0.96, rx: 0.03, ry: 0.03 },
+    ], 0.16);
+    // Two smoothly swept-back curved horns rooted deeply inside the skull
+    for (const sgn of [1, -1]) {
+      addSmoothTube(P, N, C, 10, [
+        [sgn * 0.14, 0.16,  0.08, 0.085],
+        [sgn * 0.24, 0.28, -0.22, 0.068],
+        [sgn * 0.32, 0.38, -0.58, 0.046],
+        [sgn * 0.36, 0.44, -0.92, 0.012],
+      ], C_DARK, C_HORN);
+    }
+    dragonBuf.head = makeBuf({ pos: P, nor: N, col: C });
+  }
+  {
+    const P = [], N = [], C = [];
+    // Hinged lower jaw relative to (0, -0.08, 0.15)
+    addSmoothEllipsoid(P, N, C, 0, 0.02, 0.0, 0.20, 0.11, 0.16, 12, 8, C_SCALE, C_BELLY);
+    addSmoothLoft(P, N, C, 14, [
+      { x: 0, y:  0.00, z: -0.04, rx: 0.20, ry: 0.10 },
+      { x: 0, y: -0.02, z:  0.22, rx: 0.17, ry: 0.09 },
+      { x: 0, y: -0.01, z:  0.50, rx: 0.13, ry: 0.075 },
+      { x: 0, y:  0.00, z:  0.70, rx: 0.08, ry: 0.055 },
+      { x: 0, y:  0.01, z:  0.76, rx: 0.025, ry: 0.025 },
+    ], 0.0);
+    dragonBuf.jaw = makeBuf({ pos: P, nor: N, col: C });
+  }
+  {
+    const P = [], N = [], C = [];
+    for (const sgn of [1, -1]) {
+      addSmoothEllipsoid(P, N, C, sgn * 0.22, 0.13, 0.24, 0.065, 0.052, 0.075, 10, 8, C_EYE, C_EYE);
+    }
+    dragonBuf.eyes = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // 4. Smooth Connected Wings (Inner + Outer with matching shoulder/wrist ball-joints & seamless membrane)
+  function buildWingInner(sgn) {
+    const P = [], N = [], C = [];
+    // Shoulder ball-joint at origin (0,0,0) + wrist ball-joint at (sgn*3.05, 0.08, 0.52)
+    addSmoothEllipsoid(P, N, C, 0, 0, 0, 0.23, 0.20, 0.24, 12, 8, C_DARK, C_DARK);
+    addSmoothTube(P, N, C, 12, [
+      [-sgn * 0.18, -0.02, -0.04, 0.20],
+      [ sgn * 0.90,  0.05,  0.22, 0.16],
+      [ sgn * 2.05,  0.08,  0.42, 0.14],
+      [ sgn * 3.05,  0.08,  0.52, 0.13],
+    ], C_SCALE, C_DARK);
+    addSmoothEllipsoid(P, N, C, sgn * 3.05, 0.08, 0.52, 0.14, 0.14, 0.14, 12, 8, C_DARK, C_DARK);
+
+    // Smoothly cambered wing membrane stretching from flank to wrist & trailing edge
+    const rows = 6, cols = 10;
+    const grid = [];
+    for (let r = 0; r < rows; r++) {
+      const v = r / (rows - 1); // 0 = leading arm, 1 = trailing edge
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        const u = c / (cols - 1); // 0 = shoulder flank (-0.18), 1 = wrist (3.12)
+        const lx = sgn * lerp(-0.18, 3.12, u);
+        const lzLead = lerp(-0.02, 0.52, u);
+        const lzTrail = lerp(-1.55, -1.78, u) + Math.sin(u * Math.PI) * 0.22;
+        const z = lerp(lzLead, lzTrail, v);
+        const yLead = lerp(0.0, 0.08, u);
+        const camber = Math.sin(v * Math.PI) * 0.14 * (0.4 + 0.6 * u);
+        const y = yLead + camber - v * 0.06;
+        row.push([lx, y, z]);
+      }
+      grid.push(row);
+    }
+    addSmoothPatch(P, N, C, grid, C_DARK, C_MEMB);
+    return makeBuf({ pos: P, nor: N, col: C });
+  }
+  function buildWingOuter(sgn) {
+    const P = [], N = [], C = [];
+    // Matching wrist ball-joint at origin (0,0,0)
+    addSmoothEllipsoid(P, N, C, 0, 0, 0, 0.14, 0.14, 0.14, 12, 8, C_DARK, C_DARK);
+    // Leading finger spar + 2 supporting radiating wing fingers
+    addSmoothTube(P, N, C, 10, [
+      [0, 0, 0, 0.125],
+      [sgn * 1.30,  0.06, -0.02, 0.092],
+      [sgn * 2.60,  0.04, -0.10, 0.062],
+      [sgn * 3.65, -0.02, -0.22, 0.022],
+    ], C_DARK, C_HORN);
+    addSmoothTube(P, N, C, 8, [
+      [0, 0, 0, 0.09],
+      [sgn * 1.55, -0.02, -0.78, 0.055],
+      [sgn * 2.85, -0.07, -1.58, 0.018],
+    ], C_DARK, C_HORN);
+    addSmoothTube(P, N, C, 8, [
+      [0, 0, 0, 0.08],
+      [sgn * 0.85, -0.03, -1.12, 0.048],
+      [sgn * 1.65, -0.08, -2.18, 0.016],
+    ], C_DARK, C_HORN);
+
+    // Continuous smooth scalloped outer membrane overlapping slightly inward (-0.14) to seal the wrist seam!
+    const rows = 6, cols = 12;
+    const grid = [];
+    for (let r = 0; r < rows; r++) {
+      const v = r / (rows - 1);
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        const u = c / (cols - 1);
+        const xLead = sgn * lerp(-0.14, 3.65, u);
+        const zLead = lerp(0.0, -0.22, u);
+        const xTrail = sgn * lerp(-0.16, 3.40, u * 0.96);
+        // Smooth scalloped trailing edge between wrist -> finger3 -> finger2 -> wingtip
+        const scallop = Math.sin(u * Math.PI * 2.0) * 0.18;
+        const zTrail = lerp(-2.28, -0.35, u * u) + scallop;
+        const x = lerp(xLead, xTrail, v);
+        const z = lerp(zLead, zTrail, v);
+        const camber = Math.sin(v * Math.PI) * 0.11 * (1.0 - 0.5 * u);
+        const y = lerp(0.02, -0.04, u) + camber - v * 0.05;
+        row.push([x, y, z]);
+      }
+      grid.push(row);
+    }
+    addSmoothPatch(P, N, C, grid, C_DARK, C_MEMB);
+    return makeBuf({ pos: P, nor: N, col: C });
+  }
+  dragonBuf.wingInnerL = buildWingInner(1);
+  dragonBuf.wingInnerR = buildWingInner(-1);
+  dragonBuf.wingOuterL = buildWingOuter(1);
+  dragonBuf.wingOuterR = buildWingOuter(-1);
+
+  // 5. Smooth 4-Segment Sinuous Tail with Matching Ball-Joint End-Caps (Zero Gaps!)
+  const tLens = [1.32, 1.27, 1.22, 1.38];
+  const tRads = [0.41, 0.30, 0.21, 0.12, 0.015];
+  const tNames = ['tail1', 'tail2', 'tail3', 'tail4'];
+  for (let ti = 0; ti < 4; ti++) {
+    const P = [], N = [], C = [];
+    const L = tLens[ti], r0 = tRads[ti], r1 = tRads[ti + 1];
+    addSmoothEllipsoid(P, N, C, 0, 0, 0, r0, r0 * 0.96, r0, 14, 8, C_SCALE, C_BELLY);
+    const rings = [];
+    const steps = 6;
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const rad = lerp(r0, r1, t);
+      rings.push({ x: 0, y: 0, z: (ti === 0 && k === 0 ? 0.12 : -t * L), rx: rad, ry: rad * 0.95 });
+    }
+    addSmoothLoft(P, N, C, 14, rings, 0.22);
+    if (ti < 3) {
+      addSmoothEllipsoid(P, N, C, 0, 0, -L, r1, r1 * 0.96, r1, 14, 8, C_SCALE, C_BELLY);
+    } else {
+      // Sleek integrated tail spade/fin at tip
+      const finGrid = [
+        [[0, 0.01, -0.55], [0, 0.01, -0.95], [0, 0.00, -1.48]],
+        [[0.22, 0.00, -0.82], [0.28, 0.00, -1.12], [0, 0.00, -1.48]],
+      ];
+      const finGridL = [
+        [[0, 0.01, -0.55], [0, 0.01, -0.95], [0, 0.00, -1.48]],
+        [[-0.22, 0.00, -0.82], [-0.28, 0.00, -1.12], [0, 0.00, -1.48]],
+      ];
+      addSmoothPatch(P, N, C, finGrid, C_DARK, C_MEMB);
+      addSmoothPatch(P, N, C, finGridL, C_DARK, C_MEMB);
+    }
+    dragonBuf[tNames[ti]] = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // 6. Smooth Connected Articulated Standing/Walking Legs & 3-Toed Clawed Feet
+  {
+    const P = [], N = [], C = [];
+    addSmoothEllipsoid(P, N, C, 0, 0, 0, 0.22, 0.22, 0.24, 12, 8, C_SCALE, C_SCALE);
+    addSmoothTube(P, N, C, 14, [
+      [0,  0.04, 0.00, 0.22],
+      [0, -0.24, 0.02, 0.19],
+      [0, -0.56, 0.00, 0.145],
+    ], C_SCALE, C_DARK);
+    addSmoothEllipsoid(P, N, C, 0, -0.56, 0, 0.145, 0.145, 0.145, 12, 8, C_DARK, C_DARK);
+    dragonBuf.legUpper = makeBuf({ pos: P, nor: N, col: C });
+  }
+  {
+    const P = [], N = [], C = [];
+    addSmoothEllipsoid(P, N, C, 0, 0, 0, 0.145, 0.145, 0.145, 12, 8, C_DARK, C_DARK);
+    addSmoothTube(P, N, C, 14, [
+      [0,  0.00,  0.00, 0.14],
+      [0, -0.28, -0.02, 0.115],
+      [0, -0.54,  0.00, 0.10],
+    ], C_SCALE, C_DARK);
+    addSmoothEllipsoid(P, N, C, 0, -0.54, 0, 0.105, 0.105, 0.105, 12, 8, C_DARK, C_DARK);
+    dragonBuf.legLower = makeBuf({ pos: P, nor: N, col: C });
+  }
+  {
+    const P = [], N = [], C = [];
+    addSmoothEllipsoid(P, N, C, 0, -0.02, 0.05, 0.14, 0.09, 0.16, 12, 8, C_DARK, C_DARK);
+    // 3 smoothly attached forward toes + rear heel claw
+    for (const tx of [-0.14, 0.0, 0.14]) {
+      addSmoothTube(P, N, C, 8, [
+        [tx * 0.45, -0.04, 0.08, 0.055],
+        [tx * 0.90, -0.07, 0.28, 0.040],
+        [tx * 1.10, -0.10, 0.44, 0.010],
+      ], C_DARK, C_HORN);
+    }
+    addSmoothTube(P, N, C, 8, [
+      [0, -0.04, -0.06, 0.048],
+      [0, -0.08, -0.22, 0.012],
+    ], C_DARK, C_HORN);
+    dragonBuf.foot = makeBuf({ pos: P, nor: N, col: C });
+  }
+
+  // Clear all legacy floating *Detail meshes so zero disconnected pieces appear!
+  dragonBuf.bodyDetail = null;
+  dragonBuf.neckDetail = null;
+  dragonBuf.headDetail = null;
+  dragonBuf.jawDetail = null;
+  dragonBuf.wingInnerDetailL = null;
+  dragonBuf.wingInnerDetailR = null;
+  dragonBuf.wingOuterDetailL = null;
+  dragonBuf.wingOuterDetailR = null;
+  dragonBuf.tailSegDetail = null;
+  dragonBuf.tailTipDetail = null;
+})();
+
 const TREE_TINTS = [
   [1.00, 1.00, 1.00],
   [0.93, 1.02, 0.94],
@@ -6158,6 +6713,7 @@ function renderTrees(camX, camZ, maxDist) {
     gl.uniform1f(il.uReceiveShadow, 1.0);
     gl.uniform1f(il.uShadowQuality, _frameU.shadowQuality);
     gl.uniform1f(il.uCloudTime, _frameU.cloudTime);
+    gl.uniform1f(il.uWindAmt, _frameU.windAmt);
     gl.uniform1f(il.uIndoorLightOn, 0.0);
     gl.uniform4f(il.uClipPlane, 0.0, 0.0, 0.0, 1.0);
     gl.uniform1f(il.uSnowDepth, _frameU.snowDepth);
@@ -6210,6 +6766,568 @@ function renderTrees(camX, camZ, maxDist) {
     if (il.aInstPosYaw >= 0 && il.aInstPosYaw !== loc.aPos && il.aInstPosYaw !== loc.aNor && il.aInstPosYaw !== loc.aCol) gl.disableVertexAttribArray(il.aInstPosYaw);
     if (il.aInstScale >= 0 && il.aInstScale !== loc.aPos && il.aInstScale !== loc.aNor && il.aInstScale !== loc.aCol) gl.disableVertexAttribArray(il.aInstScale);
     if (il.aInstTint >= 0 && il.aInstTint !== loc.aPos && il.aInstTint !== loc.aNor && il.aInstTint !== loc.aCol) gl.disableVertexAttribArray(il.aInstTint);
+    gl.useProgram(prog);
+    _boundBufMain = null;
+  }
+}
+
+// ===================== ANIMATED FULL-PLOT GRASS (PLOT 254/102) & REGIONAL ARABLE CROPS =====================
+let boundaryGrassBuf = null;
+let boundaryGrassProg = null;
+let boundaryGrassLoc = null;
+let plotPolyCache = null;
+let cropChunks = [];
+let cropsInited = false;
+
+function getPlotBoundaryPoly() {
+  if (plotPolyCache) return plotPolyCache;
+  if (typeof PHYS !== 'undefined' && PHYS.minimap && Array.isArray(PHYS.minimap.plot) && PHYS.minimap.plot.length >= 3) {
+    plotPolyCache = PHYS.minimap.plot;
+    return plotPolyCache;
+  }
+  // Fallback bounding box derived from PHYS.fences
+  if (typeof PHYS !== 'undefined' && PHYS.fences && PHYS.fences.length) {
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (let i = 0; i < PHYS.fences.length; i++) {
+      const f = PHYS.fences[i];
+      if (f[0] < minX) minX = f[0]; if (f[0] > maxX) maxX = f[0];
+      if (f[2] < minX) minX = f[2]; if (f[2] > maxX) maxX = f[2];
+      if (f[1] < minZ) minZ = f[1]; if (f[1] > maxZ) maxZ = f[1];
+      if (f[3] < minZ) minZ = f[3]; if (f[3] > maxZ) maxZ = f[3];
+    }
+    plotPolyCache = [[minX, minZ], [maxX, minZ], [maxX, maxZ], [minX, maxZ]];
+    return plotPolyCache;
+  }
+  return null;
+}
+
+function pointInPoly2D(px, pz, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], zi = poly[i][1];
+    const xj = poly[j][0], zj = poly[j][1];
+    const intersect = ((zi > pz) !== (zj > pz)) && (px < (xj - xi) * (pz - zi) / ((zj - zi) || 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pointInFlatRing2D(px, pz, flatPts) {
+  let inside = false;
+  const n = flatPts.length >> 1;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = flatPts[i * 2], zi = flatPts[i * 2 + 1];
+    const xj = flatPts[j * 2], zj = flatPts[j * 2 + 1];
+    const intersect = ((zi > pz) !== (zj > pz)) && (px < (xj - xi) * (pz - zi) / ((zj - zi) || 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function ensureFoliageShader() {
+  if (boundaryGrassProg && boundaryGrassLoc) return true;
+  try {
+    const gVs = `
+      attribute vec3 aPos;
+      attribute vec3 aNor;
+      attribute vec4 aCol;
+      uniform mat4 uVP;
+      uniform float uTime;
+      uniform float uWind;
+      uniform float uSwayScale;
+      varying vec3 vNor;
+      varying vec3 vCol;
+      varying vec3 vWorldPos;
+      varying float vTip;
+      void main() {
+        float tip = aCol.a;
+        float bend = tip * tip;
+        vec3 wp = aPos;
+        // Rolling field gust wave + local blade/stalk flutter
+        float gust = 0.55 + 0.45 * sin(uTime * (1.35 + uWind * 1.1) + aPos.x * 0.085 + aPos.z * 0.068);
+        float ph1 = uTime * (2.0 + uWind * 1.8) + aPos.x * 0.52 + aPos.z * 0.40;
+        float ph2 = uTime * (3.5 + uWind * 2.2) + aPos.x * 1.22 - aPos.z * 0.90;
+        float sway = (sin(ph1) * (0.042 + uWind * 0.060) + cos(ph2) * (0.015 + uWind * 0.020)) * gust * uSwayScale;
+        wp.x += sway * bend;
+        wp.z += sway * 0.68 * bend;
+        wp.y -= abs(sway) * 0.20 * bend;
+        vWorldPos = wp;
+        vNor = aNor;
+        vCol = aCol.rgb;
+        vTip = tip;
+        gl_Position = uVP * vec4(wp, 1.0);
+      }
+    `;
+    const gFs = `
+      #ifdef GL_FRAGMENT_PRECISION_HIGH
+      precision highp float;
+      #else
+      precision mediump float;
+      #endif
+      varying vec3 vNor;
+      varying vec3 vCol;
+      varying vec3 vWorldPos;
+      varying float vTip;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunCol;
+      uniform vec3 uAmbCol;
+      uniform vec3 uFogCol;
+      uniform vec3 uCamPos;
+      uniform float uFogStart;
+      uniform float uFogEnd;
+      uniform float uWinter;
+      uniform float uSnowDepth;
+      uniform float uShadowQuality;
+      void main() {
+        vec3 n = normalize(vNor);
+        vec3 baseCol = vCol;
+        if (uWinter > 0.5) {
+          baseCol = mix(baseCol, vec3(0.45, 0.39, 0.25) * (0.65 + 0.55 * vTip), 0.58);
+          if (uSnowDepth > 0.01) {
+            float frost = smoothstep(0.01, 0.14, uSnowDepth) * smoothstep(0.32, 1.0, vTip) * 0.80;
+            baseCol = mix(baseCol, vec3(0.92, 0.95, 0.99), frost);
+          }
+        }
+        float ndl = max(abs(dot(n, uSunDir)) * 0.72 + 0.28 * max(uSunDir.y, 0.0), 0.0);
+        float ao = 0.46 + 0.54 * vTip;
+        vec3 lit = (uAmbCol * (0.72 + 0.28 * vTip) + uSunCol * (ndl * 0.88)) * ao;
+        vec3 hdrRgb = max(baseCol * lit, vec3(0.0));
+        vec3 rgb;
+        if (uShadowQuality >= 1.5) {
+          vec3 xA = hdrRgb * 1.08;
+          vec3 aces = clamp((xA * (2.51 * xA + 0.03)) / (xA * (2.43 * xA + 0.59) + 0.14), 0.0, 1.0);
+          rgb = mix(min(hdrRgb, 1.0), aces, 0.68);
+        } else {
+          rgb = min(hdrRgb, 1.0);
+        }
+        float dist = length(vWorldPos - uCamPos);
+        float fogT = clamp((dist - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
+        rgb = mix(rgb, uFogCol, fogT * fogT);
+        gl_FragColor = vec4(rgb, 1.0);
+      }
+    `;
+    const vs = compileShader(gl.VERTEX_SHADER, gVs);
+    const fs = compileShader(gl.FRAGMENT_SHADER, gFs);
+    const pr = gl.createProgram();
+    gl.attachShader(pr, vs);
+    gl.attachShader(pr, fs);
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+    boundaryGrassProg = pr;
+    boundaryGrassLoc = {
+      aPos: gl.getAttribLocation(pr, 'aPos'),
+      aNor: gl.getAttribLocation(pr, 'aNor'),
+      aCol: gl.getAttribLocation(pr, 'aCol'),
+      uVP: gl.getUniformLocation(pr, 'uVP'),
+      uTime: gl.getUniformLocation(pr, 'uTime'),
+      uWind: gl.getUniformLocation(pr, 'uWind'),
+      uSwayScale: gl.getUniformLocation(pr, 'uSwayScale'),
+      uSunDir: gl.getUniformLocation(pr, 'uSunDir'),
+      uSunCol: gl.getUniformLocation(pr, 'uSunCol'),
+      uAmbCol: gl.getUniformLocation(pr, 'uAmbCol'),
+      uFogCol: gl.getUniformLocation(pr, 'uFogCol'),
+      uCamPos: gl.getUniformLocation(pr, 'uCamPos'),
+      uFogStart: gl.getUniformLocation(pr, 'uFogStart'),
+      uFogEnd: gl.getUniformLocation(pr, 'uFogEnd'),
+      uWinter: gl.getUniformLocation(pr, 'uWinter'),
+      uSnowDepth: gl.getUniformLocation(pr, 'uSnowDepth'),
+      uShadowQuality: gl.getUniformLocation(pr, 'uShadowQuality'),
+    };
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function bindFoliageUniforms(swayScale) {
+  const gloc = boundaryGrassLoc;
+  gl.useProgram(boundaryGrassProg);
+  gl.uniformMatrix4fv(gloc.uVP, false, _f32VP);
+  gl.uniform1f(gloc.uTime, _frameU.cloudTime);
+  const wAmt = (typeof stormState !== 'undefined' && stormState.active) ? (0.45 + 0.55 * (stormState.intensity || 0.5)) : 0.20;
+  gl.uniform1f(gloc.uWind, wAmt);
+  gl.uniform1f(gloc.uSwayScale, swayScale);
+  gl.uniform3f(gloc.uSunDir, _frameU.sunDir[0], _frameU.sunDir[1], _frameU.sunDir[2]);
+  gl.uniform3f(gloc.uSunCol, _frameU.sunCol[0], _frameU.sunCol[1], _frameU.sunCol[2]);
+  gl.uniform3f(gloc.uAmbCol, _frameU.ambCol[0], _frameU.ambCol[1], _frameU.ambCol[2]);
+  gl.uniform3f(gloc.uFogCol, _frameU.fogCol[0], _frameU.fogCol[1], _frameU.fogCol[2]);
+  gl.uniform3f(gloc.uCamPos, _frameU.camPos[0], _frameU.camPos[1], _frameU.camPos[2]);
+  gl.uniform1f(gloc.uFogStart, _frameU.fogStart);
+  gl.uniform1f(gloc.uFogEnd, _frameU.fogEnd);
+  gl.uniform1f(gloc.uWinter, _frameU.winter);
+  gl.uniform1f(gloc.uSnowDepth, _frameU.snowDepth);
+  gl.uniform1f(gloc.uShadowQuality, _frameU.shadowQuality);
+}
+
+function drawFoliageBuf(buf) {
+  const gloc = boundaryGrassLoc;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf.pb);
+  gl.enableVertexAttribArray(gloc.aPos);
+  gl.vertexAttribPointer(gloc.aPos, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf.nb);
+  gl.enableVertexAttribArray(gloc.aNor);
+  gl.vertexAttribPointer(gloc.aNor, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf.cb);
+  gl.enableVertexAttribArray(gloc.aCol);
+  gl.vertexAttribPointer(gloc.aCol, 4, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, buf.count);
+}
+
+function initBoundaryGrass() {
+  if (boundaryGrassBuf || typeof PHYS === 'undefined' || !PHYS.fences || !PHYS.fences.length) return;
+  if (!ensureFoliageShader()) return;
+  try {
+    let seed = 660254102;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    const pos = [], nor = [], col = [];
+    const pushBlade = (bx, gy, bz, h, hw, ang, lean, r0, g0, b0, r1, g1, b1) => {
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const lx = -sa * lean, lz = ca * lean;
+      const nX = -sa * 0.35, nY = 0.93, nZ = ca * 0.35;
+      pos.push(
+        bx - ca * hw, gy - 0.015, bz - sa * hw,
+        bx + ca * hw, gy - 0.015, bz + sa * hw,
+        bx + lx,      gy + h,     bz + lz
+      );
+      nor.push(nX, nY, nZ, nX, nY, nZ, nX, nY, nZ);
+      col.push(r0, g0, b0, 0.0, r0, g0, b0, 0.0, r1, g1, b1, 1.0);
+    };
+
+    const isPlotObstacle = (x, z) => {
+      // House & garage footprint with clean margin
+      if (x >= -0.35 && x <= 15.35 && z >= -19.65 && z <= -1.55) return true;
+      // Swimming pool & coping margin
+      if (x >= 4.70 && x <= 15.35 && z >= 6.55 && z <= 12.20) return true;
+      return false;
+    };
+
+    const pushGrassTuft = (bx, gy, bz, hScale = 1.0) => {
+      const patch = 0.5 + 0.5 * Math.sin(bx * 0.24 + bz * 0.17) * Math.cos(bx * 0.14 - bz * 0.26);
+      const baseAng = rnd() * Math.PI * 2.0;
+      const gVar = rnd();
+      const r0 = 0.12 + gVar * 0.05 + patch * 0.025;
+      const g0 = 0.29 + gVar * 0.08 + patch * 0.045;
+      const b0 = 0.08 + gVar * 0.03;
+      const r1 = 0.26 + gVar * 0.11 + patch * 0.055;
+      const g1 = 0.52 + gVar * 0.13 + patch * 0.065;
+      const b1 = 0.14 + gVar * 0.04;
+      const h1 = (0.13 + rnd() * 0.13 + patch * 0.025) * hScale;
+      const h2 = (0.11 + rnd() * 0.12 + patch * 0.020) * hScale;
+      pushBlade(bx, gy, bz, h1, 0.022 + rnd() * 0.014, baseAng, (rnd() - 0.5) * 0.07, r0, g0, b0, r1, g1, b1);
+      pushBlade(bx + (rnd() - 0.5) * 0.05, gy, bz + (rnd() - 0.5) * 0.05, h2, 0.021 + rnd() * 0.013, baseAng + 1.48 + (rnd() - 0.5) * 0.35, (rnd() - 0.5) * 0.07, r0, g0, b0, r1, g1, b1);
+    };
+
+    // Pass 1: Dense lush border strip hugging every property fence segment (skip driveway gate & water)
+    for (let fi = 0; fi < PHYS.fences.length; fi++) {
+      const [x1, z1, x2, z2] = PHYS.fences[fi];
+      const dx = x2 - x1, dz = z2 - z1;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 0.1) continue;
+      const nxS = -dz / segLen, nzS = dx / segLen;
+      const count = Math.max(4, Math.round(segLen * 10.5));
+      for (let bi = 0; bi < count; bi++) {
+        const t = (bi + rnd() * 0.85) / count;
+        const lat = (rnd() - 0.5) * 0.84;
+        const bx = x1 + dx * t + nxS * lat;
+        const bz = z1 + dz * t + nzS * lat;
+        if (isPlotObstacle(bx, bz)) continue;
+        const g = (typeof queryGround === 'function') ? queryGround(bx, bz, true) : { y: 0.0, surf: 0 };
+        if ((g.surf !== 0 && g.surf !== 3) || g.y < WATER_Y + 0.15) continue;
+        // Skip paved driveway apron near road entrance
+        if (g.surf === 3 && bx >= -0.8 && bx <= 10.2 && bz >= -34.0 && bz <= -19.2) continue;
+        const gVar = rnd();
+        pushBlade(
+          bx, g.y, bz,
+          0.14 + rnd() * 0.16,
+          0.019 + rnd() * 0.013,
+          rnd() * Math.PI * 2.0,
+          (rnd() - 0.5) * 0.08,
+          0.13 + gVar * 0.05, 0.30 + gVar * 0.08, 0.09 + gVar * 0.03,
+          0.28 + gVar * 0.11, 0.54 + gVar * 0.14, 0.15 + gVar * 0.05
+        );
+      }
+    }
+
+    // Pass 2: EVERY green lawn triangle of WORLD.layers.site.op (entire lawn directly around the main house,
+    // front yard, side yards, around terrace & pool — automatically excludes concrete driveway, walkways & stone terrace!)
+    let siteLawnCount = 0;
+    if (typeof WORLD !== 'undefined' && WORLD.layers && WORLD.layers.site && WORLD.layers.site.op) {
+      const sop = WORLD.layers.site.op;
+      const sPos = sop.pos, sNor = sop.nor, sCol = sop.col;
+      if (sPos && sNor && sCol) {
+        const nTris = Math.floor(sPos.length / 9);
+        const tuftsPerSqM = 7.8; // ~15.6 blades/m^2 across the entire lawn around the main house
+        let carry = 0.0;
+        for (let t = 0; t < nTris; t++) {
+          const i9 = t * 9, i12 = t * 12;
+          // Average normal & color of the triangle
+          const ny = (sNor[i9 + 1] + sNor[i9 + 4] + sNor[i9 + 7]) / 3.0;
+          if (ny < 0.65) continue;
+          const r = (sCol[i12]     + sCol[i12 + 4] + sCol[i12 + 8])  / 3.0;
+          const g = (sCol[i12 + 1] + sCol[i12 + 5] + sCol[i12 + 9])  / 3.0;
+          const b = (sCol[i12 + 2] + sCol[i12 + 6] + sCol[i12 + 10]) / 3.0;
+          // Exact lawn predicate matching the site snow shader (excludes grey paving, terrace, fences, pool)
+          if (!(g > r + 0.075 && g > b + 0.095)) continue;
+
+          const ax = sPos[i9],     ay = sPos[i9 + 1], az = sPos[i9 + 2];
+          const bx0 = sPos[i9 + 3], by0 = sPos[i9 + 4], bz0 = sPos[i9 + 5];
+          const cx0 = sPos[i9 + 6], cy0 = sPos[i9 + 7], cz0 = sPos[i9 + 8];
+          if (Math.min(ay, by0, cy0) > 0.25) continue; // skip elevated roof/balcony planters
+          const area = Math.abs((bx0 - ax) * (cz0 - az) - (cx0 - ax) * (bz0 - az)) * 0.5;
+          if (area < 0.01) continue;
+          const exact = area * tuftsPerSqM + carry;
+          const cnt = Math.floor(exact);
+          carry = exact - cnt;
+          for (let k = 0; k < cnt; k++) {
+            let u = rnd(), v = rnd();
+            if (u + v > 1.0) { u = 1.0 - u; v = 1.0 - v; }
+            const px = ax + u * (bx0 - ax) + v * (cx0 - ax);
+            const py = ay + u * (by0 - ay) + v * (cy0 - ay);
+            const pz = az + u * (bz0 - az) + v * (cz0 - az);
+            if (py < WATER_Y + 0.15 || isPlotObstacle(px, pz)) continue;
+            pushGrassTuft(px, py, pz, 0.96);
+            siteLawnCount++;
+          }
+        }
+      }
+    }
+
+    // Pass 3: Lower Plot 254/102 natural terrain slope (surf === 0 inside the property boundary polygon)
+    const poly = getPlotBoundaryPoly();
+    if (poly && poly.length >= 3) {
+      let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+      for (let i = 0; i < poly.length; i++) {
+        if (poly[i][0] < minX) minX = poly[i][0];
+        if (poly[i][0] > maxX) maxX = poly[i][0];
+        if (poly[i][1] < minZ) minZ = poly[i][1];
+        if (poly[i][1] > maxZ) maxZ = poly[i][1];
+      }
+      const step = 0.39;
+      for (let gx = minX + 0.15; gx <= maxX - 0.15; gx += step) {
+        for (let gz = minZ + 0.15; gz <= maxZ - 0.15; gz += step) {
+          const bx = gx + (rnd() - 0.5) * 0.31;
+          const bz = gz + (rnd() - 0.5) * 0.31;
+          if (isPlotObstacle(bx, bz)) continue;
+          if (!pointInPoly2D(bx, bz, poly)) continue;
+          const g = (typeof queryGround === 'function') ? queryGround(bx, bz, true) : { y: 0.0, surf: 0 };
+          // Only fill surf === 0 here so Pass 2's site lawn isn't double-populated
+          if (g.surf !== 0 || g.y < WATER_Y + 0.15) continue;
+          pushGrassTuft(bx, g.y, bz, 1.05);
+        }
+      }
+    }
+
+    if (pos.length > 0) {
+      const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+      const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(nor), gl.STATIC_DRAW);
+      const cb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(col), gl.STATIC_DRAW);
+      boundaryGrassBuf = { pb, nb, cb, count: pos.length / 3 };
+    }
+  } catch (_) { boundaryGrassBuf = null; }
+}
+
+function initAnimatedCrops() {
+  if (cropsInited || typeof BDOT10K_DATA === 'undefined' || !BDOT10K_DATA.meadow_tris) return;
+  if (!ensureFoliageShader()) return;
+  cropsInited = true;
+  try {
+    const mtris = BDOT10K_DATA.meadow_tris || [];
+    const arableRings = (BDOT10K_DATA.meadow_rings || []).filter(r => r && r.t === 1 && r.p && r.p.length >= 6);
+    if (!arableRings.length) return;
+
+    // Precompute ring centers & regional Pomeranian crop assignment:
+    // 0 = Pszenica ozima (Golden Winter Wheat), 1 = Rzepak ozimy (Flowering Rapeseed/Canola), 2 = Żyto/Jęczmień (Rye/Barley)
+    // Order: field #7 (46m west of plot) -> Golden Wheat, field #6 (110m north) -> Bright Flowering Rapeseed,
+    // and realistic mix across remaining fields.
+    const cropTypesByField = [1, 1, 0, 2, 0, 2, 1, 0];
+    const furrowAngByField = [0.35, 0.72, 0.22, 1.15, 0.48, 0.90, 0.58, 0.26];
+    const fields = arableRings.map((r, idx) => {
+      const pts = r.p;
+      let sx = 0, sz = 0, n = pts.length >> 1;
+      for (let i = 0; i < pts.length; i += 2) { sx += pts[i]; sz += pts[i + 1]; }
+      const cx = sx / Math.max(1, n), cz = sz / Math.max(1, n);
+      let maxR = 10.0;
+      for (let i = 0; i < pts.length; i += 2) {
+        const d = Math.hypot(pts[i] - cx, pts[i + 1] - cz);
+        if (d > maxR) maxR = d;
+      }
+      const distFromPlot = Math.hypot(cx - 4.0, cz - 32.0);
+      return {
+        idx, pts, cx, cz, radius: maxR, distFromPlot,
+        cropType: cropTypesByField[idx % cropTypesByField.length],
+        furrowAng: furrowAngByField[idx % furrowAngByField.length],
+        tris: [], totalArea: 0.0
+      };
+    });
+
+    // Assign every BDOT10k arable triangle (type === 1) to its enclosing arable field
+    for (let i = 0; i < mtris.length; i += 7) {
+      if (mtris[i + 6] !== 1) continue;
+      const x0 = mtris[i], z0 = mtris[i + 1];
+      const x1 = mtris[i + 2], z1 = mtris[i + 3];
+      const x2 = mtris[i + 4], z2 = mtris[i + 5];
+      const area = Math.abs((x1 - x0) * (z2 - z0) - (x2 - x0) * (z1 - z0)) * 0.5;
+      if (area < 0.25) continue;
+      const mx = (x0 + x1 + x2) / 3.0, mz = (z0 + z1 + z2) / 3.0;
+      let bestF = null;
+      for (let fi = 0; fi < fields.length; fi++) {
+        const f = fields[fi];
+        const d = Math.hypot(mx - f.cx, mz - f.cz);
+        if (d <= f.radius + 5.0 && pointInFlatRing2D(mx, mz, f.pts)) { bestF = f; break; }
+      }
+      if (!bestF) {
+        let bestD = 1e12;
+        for (let fi = 0; fi < fields.length; fi++) {
+          const d = Math.hypot(mx - fields[fi].cx, mz - fields[fi].cz);
+          if (d < bestD) { bestD = d; bestF = fields[fi]; }
+        }
+      }
+      if (bestF) {
+        bestF.tris.push(x0, z0, x1, z1, x2, z2, area);
+        bestF.totalArea += area;
+      }
+    }
+
+    const plotPoly = getPlotBoundaryPoly();
+    let seed = 660918273;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    for (let fi = 0; fi < fields.length; fi++) {
+      const f = fields[fi];
+      if (!f.tris.length || f.totalArea < 10.0) continue;
+      const isNear = f.distFromPlot < 220.0;
+      // Target tuft budget per field: lush close-up density on fields adjacent to plot, wide full-coverage tufts on distant fields
+      const targetTufts = isNear ? Math.min(18500, Math.round(f.totalArea * 0.56)) : Math.min(13500, Math.max(1200, Math.round(f.totalArea * 0.14)));
+      const tuftsPerSqM = targetTufts / Math.max(1.0, f.totalArea);
+      const baseHW = isNear ? 0.17 : 0.36;
+      const cosF = Math.cos(f.furrowAng), sinF = Math.sin(f.furrowAng);
+      const cType = f.cropType;
+
+      const pos = [], nor = [], col = [];
+      let fracCarry = 0.0;
+
+      for (let ti = 0; ti < f.tris.length; ti += 7) {
+        const x0 = f.tris[ti], z0 = f.tris[ti + 1];
+        const x1 = f.tris[ti + 2], z1 = f.tris[ti + 3];
+        const x2 = f.tris[ti + 4], z2 = f.tris[ti + 5];
+        const area = f.tris[ti + 6];
+        const exact = area * tuftsPerSqM + fracCarry;
+        const cnt = Math.floor(exact);
+        fracCarry = exact - cnt;
+        if (cnt <= 0) continue;
+
+        for (let k = 0; k < cnt; k++) {
+          let u = rnd(), v = rnd();
+          if (u + v > 1.0) { u = 1.0 - u; v = 1.0 - v; }
+          const bx = x0 + u * (x1 - x0) + v * (x2 - x0);
+          const bz = z0 + u * (z1 - z0) + v * (z2 - z0);
+          if (plotPoly && pointInPoly2D(bx, bz, plotPoly)) continue;
+          const g = (typeof queryGround === 'function') ? queryGround(bx, bz, false) : { y: 0.0, surf: 0 };
+          if (g.surf !== 0 || g.y < WATER_Y + 0.25) continue;
+
+          // Subtle agricultural furrow row rhythm visible from ground & dragon flight
+          const acrossRow = -bx * sinF + bz * cosF;
+          const rowWave = 0.88 + 0.12 * Math.sin(acrossRow * 2.4);
+          const vRnd = rnd();
+
+          let h, r0, g0, b0, r1, g1, b1;
+          if (cType === 0) {
+            // Golden Winter Wheat (Pszenica ozima)
+            h = (0.78 + rnd() * 0.30) * rowWave;
+            r0 = 0.38 + vRnd * 0.09; g0 = 0.44 + vRnd * 0.08; b0 = 0.14 + vRnd * 0.04;
+            r1 = 0.85 + vRnd * 0.11; g1 = 0.69 + vRnd * 0.11; b1 = 0.22 + vRnd * 0.07;
+          } else if (cType === 1) {
+            // Flowering Rapeseed / Canola (Rzepak ozimy)
+            h = (0.84 + rnd() * 0.32) * rowWave;
+            r0 = 0.17 + vRnd * 0.06; g0 = 0.40 + vRnd * 0.09; b0 = 0.12 + vRnd * 0.04;
+            r1 = 0.94 + vRnd * 0.05; g1 = 0.83 + vRnd * 0.09; b1 = 0.10 + vRnd * 0.07;
+          } else {
+            // Rye / Barley (Żyto / Jęczmień)
+            h = (0.82 + rnd() * 0.32) * rowWave;
+            r0 = 0.32 + vRnd * 0.08; g0 = 0.44 + vRnd * 0.08; b0 = 0.19 + vRnd * 0.05;
+            r1 = 0.81 + vRnd * 0.10; g1 = 0.74 + vRnd * 0.10; b1 = 0.38 + vRnd * 0.08;
+          }
+
+          const hw = baseHW * (0.80 + rnd() * 0.45);
+          const ang = rnd() * Math.PI;
+          const lean1 = (rnd() - 0.5) * 0.22;
+          const lean2 = (rnd() - 0.5) * 0.22;
+
+          // Crossed X-tuft (2 angled triangles per tuft) for full volumetric silhouette from any angle
+          for (let b = 0; b < 2; b++) {
+            const a = ang + b * 1.5708 + (rnd() - 0.5) * 0.25;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            const ln = b === 0 ? lean1 : lean2;
+            const lx = -sa * ln, lz = ca * ln;
+            const nX = -sa * 0.32, nY = 0.94, nZ = ca * 0.32;
+            const bh = h * (b === 0 ? 1.0 : (0.90 + rnd() * 0.16));
+            pos.push(
+              bx - ca * hw, g.y - 0.04, bz - sa * hw,
+              bx + ca * hw, g.y - 0.04, bz + sa * hw,
+              bx + lx,      g.y + bh,   bz + lz
+            );
+            nor.push(nX, nY, nZ, nX, nY, nZ, nX, nY, nZ);
+            col.push(r0, g0, b0, 0.0, r0, g0, b0, 0.0, r1, g1, b1, 1.0);
+          }
+        }
+      }
+
+      if (pos.length > 0) {
+        const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+        const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(nor), gl.STATIC_DRAW);
+        const cb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(col), gl.STATIC_DRAW);
+        cropChunks.push({ pb, nb, cb, count: pos.length / 3, cx: f.cx, cz: f.cz, radius: f.radius, cropType: cType });
+      }
+    }
+  } catch (_) {}
+}
+
+function renderBoundaryGrass(camX, camZ, cullDist) {
+  if (inShadowPass) return;
+  const drawPlot = !!(typeof worldPrefs === 'undefined' || worldPrefs.plotGrass);
+  const drawCrops = !!(typeof worldPrefs === 'undefined' || worldPrefs.animatedCrops);
+  if (!drawPlot && !drawCrops) return;
+
+  if (drawPlot && !boundaryGrassBuf) initBoundaryGrass();
+  if (drawCrops && !cropsInited) initAnimatedCrops();
+  if (!boundaryGrassProg || !boundaryGrassLoc) return;
+
+  let programBound = false;
+
+  // 1. Render full Plot 254/102 animated lawn + boundary grass (1 draw call)
+  if (drawPlot && boundaryGrassBuf) {
+    const dx = camX - 4.0, dz = camZ - 32.0;
+    if (dx * dx + dz * dz <= 235.0 * 235.0) {
+      bindFoliageUniforms(1.0);
+      programBound = true;
+      drawFoliageBuf(boundaryGrassBuf);
+    }
+  }
+
+  // 2. Render regional animated crops (wheat, rapeseed, rye) across BDOT10k arable fields
+  if (drawCrops && cropChunks.length > 0) {
+    const maxCropRange = Math.max((cullDist || 320.0) + 180.0, 480.0);
+    let cropsBound = false;
+    for (let i = 0; i < cropChunks.length; i++) {
+      const ch = cropChunks[i];
+      const dx = camX - ch.cx, dz = camZ - ch.cz;
+      const limit = maxCropRange + ch.radius;
+      if (dx * dx + dz * dz > limit * limit) continue;
+      if (!cropsBound) {
+        if (!programBound) {
+          bindFoliageUniforms(2.35);
+          programBound = true;
+        } else {
+          gl.uniform1f(boundaryGrassLoc.uSwayScale, 2.35);
+        }
+        cropsBound = true;
+      }
+      drawFoliageBuf(ch);
+    }
+  }
+
+  if (programBound) {
     gl.useProgram(prog);
     _boundBufMain = null;
   }
@@ -7462,7 +8580,9 @@ const stormSettings = {
 };
 const worldPrefs = {
   ridableDragon: true,
-  orthoMap: true,
+  orthoMap: false,
+  plotGrass: true,
+  animatedCrops: true,
   cityBuildings: true,
   nmptForest: true,
   lidarTerrain: true,
@@ -7602,6 +8722,24 @@ if (_btnToggleHud && _panelMgr) {
     chkOrtho.addEventListener('change', () => {
       worldPrefs.orthoMap = chkOrtho.checked;
       showToast(worldPrefs.orthoMap ? '🛰️ Fotoortomapa 3D: WŁĄCZONA' : '🗺️ Fotoortomapa 3D: WYŁĄCZONA (teren proceduralny)');
+    });
+  }
+
+  const chkPlotGrass = document.getElementById('chkPlotGrassOn');
+  if (chkPlotGrass) {
+    chkPlotGrass.checked = !!worldPrefs.plotGrass;
+    chkPlotGrass.addEventListener('change', () => {
+      worldPrefs.plotGrass = chkPlotGrass.checked;
+      showToast(worldPrefs.plotGrass ? '🌿 Trawa 3D na działce: WŁĄCZONA' : '🌿 Trawa 3D na działce: WYŁĄCZONA');
+    });
+  }
+
+  const chkCrops = document.getElementById('chkCropsOn');
+  if (chkCrops) {
+    chkCrops.checked = !!worldPrefs.animatedCrops;
+    chkCrops.addEventListener('change', () => {
+      worldPrefs.animatedCrops = chkCrops.checked;
+      showToast(worldPrefs.animatedCrops ? '🌾 Zboża i uprawy 3D: WŁĄCZONE' : '🌾 Zboża i uprawy 3D: WYŁĄCZONE');
     });
   }
 
@@ -13657,6 +14795,7 @@ function renderOpaqueScene(camX, camZ, maxCullDist) {
   }
   setSnowMode(5.0);
   renderTrees(camX, camZ, cullDist);
+  if (!inShadowPass) renderBoundaryGrass(camX, camZ, cullDist);
   setSnowMode(0.0);
   if (showInterior && !inShadowPass) renderHouseFixtures();
   renderAllCars(false, camX, camZ, cullDist);
@@ -14041,6 +15180,9 @@ function frame(now) {
   gl.uniform1f(loc.uShadowQuality, shadowQuality);
   gl.uniform1f(loc.uReceiveShadow, 1.0);
   gl.uniform1f(loc.uCloudTime, timeSec);
+  const _wAmtFrame = (typeof stormState !== 'undefined' && stormState.active) ? (0.45 + 0.55 * (stormState.intensity || 0.5)) : 0.22;
+  _frameU.windAmt = _wAmtFrame;
+  gl.uniform1f(loc.uWindAmt, _wAmtFrame);
   uploadActiveHouseLights(eye[0], eye[1], eye[2]);
   gl.uniform4f(loc.uClipPlane, 0.0, 0.0, 0.0, 1.0);
   gl.uniform1f(loc.uSnowDepth, getActiveSnowM());
@@ -15178,7 +16320,7 @@ function updateBdotLabels(vpMat, eye) {
 }
 
 // ===================== ROTATION-SAFE STATE PERSISTENCE (v52) =====================
-const STATE_STORAGE_KEY = 'radziejewo3d_state_v64';
+const STATE_STORAGE_KEY = 'radziejewo3d_state_v67';
 function serializeGameState() {
   try {
     const dr0 = dragons && dragons[0] ? dragons[0] : null;
@@ -15303,6 +16445,10 @@ function restoreGameState() {
       Object.assign(worldPrefs, st.worldPrefs);
       const chkDrg = document.getElementById('chkDragonOn');
       if (chkDrg) chkDrg.checked = !!worldPrefs.ridableDragon;
+      const chkGrs = document.getElementById('chkPlotGrassOn');
+      if (chkGrs) chkGrs.checked = !!worldPrefs.plotGrass;
+      const chkCrp = document.getElementById('chkCropsOn');
+      if (chkCrp) chkCrp.checked = !!worldPrefs.animatedCrops;
       const chkPrngS = document.getElementById('chkPrngOn');
       if (chkPrngS) chkPrngS.checked = !!worldPrefs.prngObjects;
       const chkPrngPlS = document.getElementById('chkPrngPlacesOn');
@@ -15374,7 +16520,7 @@ syncModeUI();
   // Clear old drawer chrome (keeping hidden legacy nodes safe if needed)
   pm.innerHTML = `
     <div class="set-header">
-      <span class="set-title">⚙️ Ustawienia — Radziejewo 3D v64</span>
+      <span class="set-title">⚙️ Ustawienia — Radziejewo 3D v67</span>
       <button type="button" class="set-close" id="btnClosePmV53" title="Zamknij (ESC)">✕</button>
     </div>
     <div class="set-tabs" role="tablist">
